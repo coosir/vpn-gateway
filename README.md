@@ -54,7 +54,8 @@ Phases 0 to 2 are complete and verified end to end. What works today:
   captcha or a single sign-on address raises a challenge that reaches the
   client and is answered there
 - a local interface in Chinese and English: live tunnel state, rule editor
-  with auto-rule visibility and toggles, container logs, and login prompts
+  with auto-rule visibility and toggles, a request viewer that shows which
+  rule carried each recent connection, container logs, and login prompts
 - a tray and native window around it for macOS (with background launchd
   helper service for TUN mode), Windows, and Linux
 
@@ -75,6 +76,13 @@ interface: http://127.0.0.1:8645/?token=…
 It shows which tunnels are up and what each one claims, edits routing rules
 and applies them without a restart, reads container logs from the server, and
 asks for verification codes when a gateway wants one.
+
+Its request viewer lists recent connections the way a rule debugger does: the
+destination, the rule that matched, the tunnel, node or direct path that
+carried it, the traffic and how long it took. Recording is off until switched
+on, entries stay in memory only, and the list can be cleared at any time.
+Blocked traffic is listed too, so a rule that fires unexpectedly is visible
+rather than merely missing.
 
 It listens on loopback and needs the token. Loopback alone is not enough:
 this interface can reroute traffic and answer authentication prompts, so any

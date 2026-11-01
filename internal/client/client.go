@@ -65,6 +65,11 @@ type Client struct {
 	instanceMu sync.Mutex
 	instance   *box.Box
 
+	// requestLog outlives the engine: rebuilding it to change a rule must not
+	// throw away what the viewer was showing. It is installed on every engine
+	// built here, and decides per connection whether to record.
+	requestLog *RequestLog
+
 	mu  sync.RWMutex
 	cfg *Config
 	// bundle, api and tunnels are the attached gateway, nil while there is
@@ -123,10 +128,11 @@ func LoadBundle(path string) (*clientcfg.Bundle, error) {
 // there is a *GatewayError. Without one it touches no network at all.
 func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, log *slog.Logger) (*Client, error) {
 	c := &Client{
-		runCtx:   ctx,
-		cfg:      cfg,
-		log:      log,
-		selected: map[string]string{},
+		runCtx:     ctx,
+		cfg:        cfg,
+		log:        log,
+		selected:   map[string]string{},
+		requestLog: NewRequestLog(cfg.RequestLog),
 	}
 	if bundle != nil {
 		api, tunnels, err := c.login(ctx, cfg, bundle)
@@ -183,6 +189,29 @@ func (c *Client) API() *API {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.api
+}
+
+// RequestLog is the viewer of recent connections. It is never nil for a
+// client built by New, but a test may leave it out.
+func (c *Client) RequestLog() *RequestLog {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.requestLog
+}
+
+// watchRequests installs the request viewer on an engine that is about to
+// start. It has to be before Start: the router reads its tracker list while
+// connections are being routed, so attaching one afterwards would race with
+// the first connection.
+//
+// The same log goes on every engine, so a rebuild neither loses what it has
+// recorded nor changes whether it records: the switch belongs to the person
+// who set it, not to the configuration the new engine was built from.
+func (c *Client) watchRequests(instance *box.Box) {
+	if c.requestLog == nil {
+		return
+	}
+	instance.Router().AppendTracker(&requestTracker{log: c.requestLog})
 }
 
 // GatewayAttached reports whether the enterprise gateway is part of the
@@ -320,6 +349,7 @@ func (c *Client) start() error {
 		if err != nil {
 			return fmt.Errorf("build the routing engine: %w", err)
 		}
+		c.watchRequests(instance)
 		if err := instance.Start(); err != nil {
 			instance.Close()
 			lastErr = err
@@ -454,6 +484,11 @@ func (c *Client) Close() error {
 	}
 	err := c.instance.Close()
 	c.instance = nil
+	// Every connection went with the engine, so nothing left open is still
+	// running.
+	if c.requestLog != nil {
+		c.requestLog.finishOpen("")
+	}
 	return err
 }
 
@@ -512,6 +547,11 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 
 	if previous != nil {
 		previous.Close()
+		// Every connection it carried ended with it. Saying so now is what
+		// keeps the viewer from showing them as still running forever.
+		if c.requestLog != nil {
+			c.requestLog.finishOpen("")
+		}
 		// On Windows and other OSes, virtual adapter removal (e.g. Wintun) and
 		// socket listener teardown are asynchronous in the kernel.
 		// A brief settling period gives the OS time to release resources.
@@ -533,6 +573,7 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 			if err != nil {
 				return nil, fmt.Errorf("the new configuration could not be built: %w", err)
 			}
+			c.watchRequests(inst)
 			if err := inst.Start(); err != nil {
 				inst.Close()
 				lastErr = err

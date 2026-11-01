@@ -522,11 +522,12 @@ func compileRule(r Rule, outbound string, sets *ruleSets) map[string]any {
 		return nil
 	}
 
-	if outbound == tagBlock {
-		rule["action"] = "reject"
-	} else {
-		rule["outbound"] = outbound
-	}
+	// Blocked traffic goes to the block outbound rather than an inline
+	// reject action. The two refuse a connection the same way -- the outbound
+	// fails the dial at once -- but a reject action is turned away before
+	// sing-box hands the connection to its trackers, so the request viewer
+	// would never show the request somebody wrote the rule to catch.
+	rule["outbound"] = outbound
 	return rule
 }
 

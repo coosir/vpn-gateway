@@ -187,6 +187,44 @@ func TestSaveSettingsWithAuth(t *testing.T) {
 	}
 }
 
+// The viewer's switch is owned by the interface, so saving it has to survive a
+// trip through the file rather than only through the session that changed it.
+func TestSaveSettingsKeepsTheRequestViewerSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "client.yaml")
+	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RequestLog.Enabled {
+		t.Fatal("the viewer is on in a configuration that never mentioned it")
+	}
+	cfg.RequestLog = RequestLogConfig{Enabled: true, Limit: 250}
+	if err := SaveSettings(path, cfg); err != nil {
+		t.Fatalf("SaveSettings: %v", err)
+	}
+
+	reloaded, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if !reloaded.RequestLog.Enabled || reloaded.RequestLog.Limit != 250 {
+		t.Errorf("request_log = %+v, want it switched on with a limit of 250", reloaded.RequestLog)
+	}
+	// The comments still have to be there: this file was annotated, and the
+	// viewer's switch is one more key the interface writes, not a rewrite.
+	out, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "# Explicit rules come first, before anything derived.") {
+		t.Errorf("a comment was lost:\n%s", out)
+	}
+}
+
 func TestSaveSettingsToggleAndClearDisabledAutoRules(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "client.yaml")
 	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {

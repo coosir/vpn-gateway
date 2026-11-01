@@ -64,6 +64,12 @@ type Config struct {
 	UI    UIConfig    `yaml:"ui"`
 	Auth  AuthConfig  `yaml:"auth,omitempty" json:"auth,omitempty"`
 
+	// RequestLog records recent connections in memory so the interface can
+	// show which rule each one matched and where it went. It is off unless
+	// switched on: keeping a note of every destination is not something to do
+	// by accident.
+	RequestLog RequestLogConfig `yaml:"request_log,omitempty" json:"request_log,omitempty"`
+
 	// OnFailure is what happens to traffic for a tunnel that is not up:
 	// "direct" or "block". A tunnel going down must never take the whole
 	// machine offline, so this is answered explicitly rather than left to
@@ -246,6 +252,30 @@ type UIConfig struct {
 	// Empty leaves it with whoever the client runs as, which is right for a
 	// client that is not elevated in the first place.
 	LinkOwner string `yaml:"link_owner,omitempty" json:"link_owner,omitempty"`
+}
+
+// RequestLogConfig controls the request viewer: a list of recent connections,
+// the rule each one matched and where it went.
+//
+// It is off by default. Recording is cheap, but a list of everywhere this
+// machine has connected is not something to produce unless somebody asked to
+// see it.
+type RequestLogConfig struct {
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// Limit is how many connections are kept; the oldest are dropped first.
+	// Zero means DefaultRequestLogLimit, and MaxRequestLogLimit caps it.
+	Limit int `yaml:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// EffectiveLimit is how many entries the viewer keeps.
+func (c RequestLogConfig) EffectiveLimit() int {
+	switch {
+	case c.Limit <= 0:
+		return DefaultRequestLogLimit
+	case c.Limit > MaxRequestLogLimit:
+		return MaxRequestLogLimit
+	}
+	return c.Limit
 }
 
 // Rule routes matching traffic. A gateway rule names a Tunnel; a proxy rule

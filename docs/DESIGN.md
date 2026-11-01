@@ -284,6 +284,17 @@ interrupts open connections. The new configuration is therefore built and
 accepted before the running one is touched, and a rule with a typo in it
 leaves the client running exactly as it was.
 
+The request viewer is built on the engine rather than on a second pass over
+its log. sing-box hands every routed connection to a tracker after the rule
+has matched and the outbound has been chosen, which is the one moment that
+holds both answers, so the page can show the rule that fired instead of
+guessing it from the destination. Rejected connections never reach that point,
+so blocking rules send traffic to the block outbound rather than an inline
+reject action: a refusal is a routing decision too, and the one most worth
+seeing. Recording is a runtime switch, off by default, so turning it on does
+not rebuild the engine and drop the connections somebody just opened the
+viewer to look at.
+
 Phase 6: a sign-on that is not a question.
 
 Some gateways stopped having a password. An AnyConnect gateway with SAML

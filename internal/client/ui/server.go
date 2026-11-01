@@ -158,6 +158,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))
 	mux.HandleFunc("POST /api/disconnect", s.auth(s.postDisconnect))
 	mux.HandleFunc("GET /api/generated-config", s.auth(s.getGeneratedConfig))
+	mux.HandleFunc("GET /api/request-log", s.auth(s.getRequestLog))
+	mux.HandleFunc("PUT /api/request-log", s.auth(s.putRequestLog))
+	mux.HandleFunc("DELETE /api/request-log", s.auth(s.clearRequestLog))
 	mux.HandleFunc("GET /api/tunnels/{name}/logs", s.auth(s.getLogs))
 	mux.HandleFunc("POST /api/tunnels/{name}/start", s.auth(s.postTunnelStart))
 	mux.HandleFunc("POST /api/tunnels/{name}/stop", s.auth(s.postTunnelStop))
@@ -785,6 +788,76 @@ func (s *Server) getGeneratedConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(raw)
+}
+
+// RequestLogView is the request viewer's state: whether recording is on, how
+// many entries are kept, and the entries themselves, newest first.
+type RequestLogView struct {
+	Enabled bool                  `json:"enabled"`
+	Limit   int                   `json:"limit"`
+	Entries []client.RequestEntry `json:"entries"`
+}
+
+func (s *Server) requestLogView() RequestLogView {
+	cfg := s.ctl.Settings()
+	view := RequestLogView{
+		Enabled: cfg.RequestLog.Enabled,
+		Limit:   cfg.RequestLog.EffectiveLimit(),
+		Entries: []client.RequestEntry{},
+	}
+	if c := s.ctl.Client(); c != nil {
+		if rl := c.RequestLog(); rl != nil {
+			view.Enabled = rl.Enabled()
+			view.Limit = rl.Limit()
+			view.Entries = rl.Entries()
+		}
+	}
+	return view
+}
+
+// getRequestLog is what the viewer polls while it is open. It is separate
+// from /api/state because it changes with every connection and would make
+// every page render on every request.
+func (s *Server) getRequestLog(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.requestLogView())
+}
+
+// putRequestLog switches recording on or off.
+//
+// Recording is a runtime switch, not something the engine compiles in: saving
+// it must not rebuild the engine, which would drop every connection and lose
+// the state somebody just opened the viewer to look at.
+func (s *Server) putRequestLog(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil || body.Enabled == nil {
+		writeErr(w, http.StatusBadRequest, "malformed request: enabled is required")
+		return
+	}
+	next := s.ctl.Settings().Clone()
+	next.RequestLog.Enabled = *body.Enabled
+	if err := s.ctl.Remember(next); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if c := s.ctl.Client(); c != nil {
+		if rl := c.RequestLog(); rl != nil {
+			rl.SetEnabled(*body.Enabled)
+		}
+	}
+	s.log.Info("request viewer recording changed", "enabled", *body.Enabled)
+	writeJSON(w, http.StatusOK, s.requestLogView())
+}
+
+// clearRequestLog empties the viewer and leaves recording as it is.
+func (s *Server) clearRequestLog(w http.ResponseWriter, r *http.Request) {
+	if c := s.ctl.Client(); c != nil {
+		if rl := c.RequestLog(); rl != nil {
+			rl.Clear()
+		}
+	}
+	writeJSON(w, http.StatusOK, s.requestLogView())
 }
 
 func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) {

@@ -322,6 +322,61 @@ func TestSettingsChangeWhatIsApplied(t *testing.T) {
 	}
 }
 
+// Recording is a runtime switch: saving it must not hand the session a new
+// configuration, because that would rebuild the engine and drop every
+// connection the person just opened the viewer to look at.
+func TestRequestViewerSwitchSavesWithoutReconnecting(t *testing.T) {
+	_, ctl, _, srv := testServer(t)
+
+	resp := do(t, srv, http.MethodPut, "/api/request-log", "tok", `{"enabled":true}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /api/request-log returned %d", resp.StatusCode)
+	}
+	var view RequestLogView
+	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if !view.Enabled {
+		t.Error("the switch did not stay on")
+	}
+	// A page iterates this; null would break it before anything is recorded.
+	if view.Entries == nil {
+		t.Error("entries is null; the page expects a list")
+	}
+
+	saved := ctl.Settings()
+	if !saved.RequestLog.Enabled {
+		t.Error("the switch was not recorded in the session's configuration")
+	}
+	if ctl.connects != 0 || len(ctl.applied) != 0 {
+		t.Errorf("the switch rebuilt the engine: %d connects, %d applies", ctl.connects, len(ctl.applied))
+	}
+
+	// Reading it back is what the viewer polls.
+	resp = do(t, srv, http.MethodGet, "/api/request-log", "tok", "")
+	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if !view.Enabled {
+		t.Error("the viewer forgot the switch")
+	}
+
+	// Clearing empties the list and leaves recording on.
+	resp = do(t, srv, http.MethodDelete, "/api/request-log", "tok", "")
+	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if !view.Enabled {
+		t.Error("clearing the list turned recording off")
+	}
+	if len(view.Entries) != 0 {
+		t.Errorf("clearing left %d entries", len(view.Entries))
+	}
+}
+
 func TestHandlersSayWhenNothingIsConnected(t *testing.T) {
 	// Every one of these needs a routing engine, and the interface is usable
 	// before there is one.

@@ -853,6 +853,61 @@ input:checked + .slider:before { transform: translateX(18px); }
   box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
 }
 
+/* --- REQUESTS PANE ----------------------------------------------------- */
+.req-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+.req-switch { font-size: 12px; font-weight: 600; color: var(--dim); }
+.req-bar #req-filter { max-width: 260px; }
+.req-bar .note { margin-left: auto; }
+.req-table {
+  border: 1px solid var(--hair); border-radius: var(--radius-lg);
+  background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden;
+}
+.req-row {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(110px, 0.9fr) 104px 60px 72px;
+  gap: 12px; align-items: center;
+  padding: 8px 14px; border-top: 1px solid var(--hair);
+  font-size: 12px; min-width: 0;
+}
+.req-row:first-child { border-top: 0; }
+.req-head {
+  background: var(--bg); color: var(--dim);
+  font-size: 11px; font-weight: 600; letter-spacing: .02em;
+}
+.req-row:not(.req-head):hover { background: var(--card-hover); }
+.req-time { font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+.req-host {
+  display: block; font-weight: 600; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.req-kind {
+  display: block; font-size: 10.5px; color: var(--faint); font-family: var(--mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.req-rule-cell {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.req-rule-cell.none { font-family: var(--sans); font-style: italic; color: var(--faint); }
+.req-out { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.req-chain {
+  font-size: 10.5px; color: var(--faint); font-family: var(--mono);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.req-traffic { display: flex; flex-direction: column; line-height: 1.35; font-family: var(--mono); font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+.req-traffic .down { color: var(--ink); }
+.req-dur { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; }
+.req-row .badge { justify-self: start; }
+.req-empty { padding: 40px 20px; }
+
+@media (max-width: 860px) {
+  .req-row { grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(96px, 0.9fr) 66px; }
+  .req-traffic, .req-dur { display: none; }
+}
+
 /* --- MODAL DIALOGS / PROMPTS ------------------------------------------- */
 .veil {
   position: fixed; inset: 0; z-index: 80;
@@ -1069,6 +1124,13 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
       <button data-pane="logs" data-gateway>
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6zm0 4h8v2H6zm10 0h2v2h-2zm-6-4h8v2h-8z"/></svg>
         <span data-i18n="nav.logs"></span>
+      </button>
+
+      <div class="rail-group-title" data-i18n="nav.monitorGroup"></div>
+      <button data-pane="requests">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+        <span data-i18n="nav.requests"></span>
+        <span class="count" id="c-requests"></span>
       </button>
 
       <div class="rail-group-title" data-i18n="nav.systemGroup"></div>
@@ -1461,6 +1523,38 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
           <span class="note" id="log-note"></span>
         </div>
         <pre class="log-box" id="logs" data-i18n="logs.pick"></pre>
+      </section>
+
+      <!-- ================= 请求日志 (REQUESTS) ================= -->
+      <section class="pane" id="pane-requests" hidden>
+        <div class="pane-header">
+          <h2 data-i18n="req.title"></h2>
+          <p class="sub" data-i18n="req.sub"></p>
+        </div>
+
+        <div class="req-bar">
+          <label class="switch" data-i18n-title="req.recordTitle">
+            <input type="checkbox" id="req-enabled">
+            <span class="slider"></span>
+          </label>
+          <span class="req-switch" id="req-enabled-text"></span>
+          <input type="text" id="req-filter" data-i18n-ph="req.filter" autocomplete="off" spellcheck="false">
+          <span class="note" id="req-note"></span>
+          <button class="act quiet" id="req-clear" data-i18n="req.clear"></button>
+        </div>
+
+        <div class="req-table">
+          <div class="req-row req-head">
+            <span data-i18n="req.colTime"></span>
+            <span data-i18n="req.colTarget"></span>
+            <span data-i18n="req.colRule"></span>
+            <span data-i18n="req.colOut"></span>
+            <span class="req-traffic" data-i18n="req.colTraffic"></span>
+            <span class="req-dur" data-i18n="req.colDuration"></span>
+            <span data-i18n="req.colStatus"></span>
+          </div>
+          <div id="req-list"></div>
+        </div>
       </section>
 
       <!-- ================= 客户端设置 (SETTINGS) ================= -->
@@ -1871,9 +1965,10 @@ async function api(path, opts = {}) {
 /* --- Language Strings -------------------------------------------------- */
 const STRINGS = {
   zh: {
-    "nav.overviewGroup": "概览", "nav.systemGroup": "系统",
+    "nav.overviewGroup": "概览", "nav.monitorGroup": "监控", "nav.systemGroup": "系统",
     "nav.home": "首页", "nav.tunnels": "隧道管理", "nav.nodes": "节点与订阅",
-    "nav.rules": "网关规则", "nav.logs": "隧道日志", "nav.settings": "客户端设置",
+    "nav.rules": "网关规则", "nav.logs": "隧道日志", "nav.requests": "请求日志",
+    "nav.settings": "客户端设置",
     "nav.config": "运行配置",
 
     "bar.tunnels": "隧道", "bar.ingress": "入口", "bar.onfail": "故障处理",
@@ -1999,6 +2094,24 @@ const STRINGS = {
     "logs.title": "运行日志", "logs.sub": "实时读取服务端各隧道容器及客户端路由引擎的输出日志。",
     "logs.refresh": "刷新日志", "logs.reconnect": "重连隧道", "logs.pick": "请在上方下拉列表选择隧道查看日志。",
     "logs.empty": "暂无日志输出。", "logs.reconnecting": "正在发起重连 %s…",
+
+    "req.title": "请求日志", "req.sub": "最近经过客户端的连接：命中哪条规则、从哪个出口出去、用了多少流量。默认关闭，开启后才记录；记录只保存在内存中，断开连接后清空。",
+    "req.recordTitle": "开启后记录最近的请求", "req.recording": "记录中", "req.paused": "未记录",
+    "req.filter": "筛选主机、规则或出口",
+    "req.clear": "清空",
+    "req.count": "共 %s 条（最多保留 %s 条）",
+    "req.filtered": "显示 %s / 共 %s 条",
+    "req.emptyOff": "记录已关闭。打开左上角的开关后，最近的连接会显示在这里。",
+    "req.empty": "还没有记录到请求。",
+    "req.emptyFilter": "没有符合筛选条件的请求。",
+    "req.cleared": "已清空",
+    "req.colTime": "时间", "req.colTarget": "目标", "req.colRule": "命中规则",
+    "req.colOut": "出口", "req.colTraffic": "流量", "req.colDuration": "耗时", "req.colStatus": "状态",
+    "req.final": "默认出口", "req.active": "进行中", "req.done": "完成", "req.blocked": "已拦截", "req.failed": "失败",
+    "req.outDirect": "直连", "req.outBlock": "拦截", "req.outProxy": "代理", "req.outAuto": "自动选择",
+    "req.outTunnel": "隧道 %s", "req.outNode": "节点 %s",
+    "req.tipInbound": "入口", "req.tipSource": "来源", "req.tipAddress": "地址",
+    "req.tipRule": "规则", "req.tipChain": "链路", "req.tipError": "错误",
 
     "settings.title": "客户端设置", "settings.sub": "流量接管方式、DNS 等全局设置。改动会立即生效，已连接时会自动重建路由引擎。",
     "settings.auth": "用户认证凭据", "settings.auth.b": "登录企业网关服务端所需的用户名与密码。",
@@ -2141,9 +2254,10 @@ const STRINGS = {
     "loading": "加载中…", "notoken": "此页面需要客户端启动时携带的 Token，请使用客户端打开。"
   },
   en: {
-    "nav.overviewGroup": "Overview", "nav.systemGroup": "System",
+    "nav.overviewGroup": "Overview", "nav.monitorGroup": "Monitor", "nav.systemGroup": "System",
     "nav.home": "Home", "nav.tunnels": "Tunnels", "nav.nodes": "Nodes & Subs",
-    "nav.rules": "Gateway Rules", "nav.logs": "Tunnel Logs", "nav.settings": "Settings",
+    "nav.rules": "Gateway Rules", "nav.logs": "Tunnel Logs", "nav.requests": "Requests",
+    "nav.settings": "Settings",
     "nav.config": "Engine Config",
 
     "bar.tunnels": "Tunnels", "bar.ingress": "Ingress", "bar.onfail": "On Failure",
@@ -2269,6 +2383,24 @@ const STRINGS = {
     "logs.title": "Logs", "logs.sub": "Real-time output logs from tunnel containers and routing engine.",
     "logs.refresh": "Refresh", "logs.reconnect": "Reconnect Tunnel", "logs.pick": "Select a tunnel from the dropdown above to view logs.",
     "logs.empty": "No logs recorded yet.", "logs.reconnecting": "Reconnecting %s…",
+
+    "req.title": "Requests", "req.sub": "Recent connections through the client: the rule each one matched, where it went and how much it carried. Off by default; entries are kept in memory and dropped when the client disconnects.",
+    "req.recordTitle": "Record recent requests when on", "req.recording": "Recording", "req.paused": "Off",
+    "req.filter": "Filter by host, rule or outbound",
+    "req.clear": "Clear",
+    "req.count": "%s recorded (up to %s kept)",
+    "req.filtered": "Showing %s of %s",
+    "req.emptyOff": "Recording is off. Turn it on with the switch above to see recent connections here.",
+    "req.empty": "No requests recorded yet.",
+    "req.emptyFilter": "No request matches the filter.",
+    "req.cleared": "Cleared",
+    "req.colTime": "Time", "req.colTarget": "Target", "req.colRule": "Rule",
+    "req.colOut": "Outbound", "req.colTraffic": "Traffic", "req.colDuration": "Duration", "req.colStatus": "Status",
+    "req.final": "final", "req.active": "Active", "req.done": "Done", "req.blocked": "Blocked", "req.failed": "Failed",
+    "req.outDirect": "Direct", "req.outBlock": "Block", "req.outProxy": "Proxy", "req.outAuto": "Auto",
+    "req.outTunnel": "Tunnel %s", "req.outNode": "Node %s",
+    "req.tipInbound": "Inbound", "req.tipSource": "From", "req.tipAddress": "Address",
+    "req.tipRule": "Rule", "req.tipChain": "Chain", "req.tipError": "Error",
 
     "settings.title": "Settings", "settings.sub": "How traffic is captured, DNS and other global settings. Changes apply at once; a running engine is rebuilt.",
     "settings.auth": "User Authentication", "settings.auth.b": "Credentials for the enterprise gateway server.",
@@ -2473,6 +2605,7 @@ $("lang").addEventListener("click", () => {
   render(state);
   if (currentPane() === "settings") fillSettings();
   if (currentPane() === "gateway") fillGatewaySettings();
+  if (currentPane() === "requests") renderRequests(true);
 });
 
 /* --- Pane Navigation --------------------------------------------------- */
@@ -2504,6 +2637,7 @@ function showPane(name) {
   if (name === "gateway") { renderGateway(state); fillGatewaySettings(); }
   if (name === "config") loadGeneratedConfig();
   if (name === "logs" && $("log-tunnel").value) loadLogs();
+  if (name === "requests") loadRequestLog();
   if (name === "settings") fillSettings();
 }
 
@@ -4180,6 +4314,260 @@ $("log-reconnect").addEventListener("click", async () => {
   }
 });
 
+/* --- Request Viewer ---------------------------------------------------- */
+// The list changes with every connection, so it has its own endpoint and is
+// polled only while the pane is open. Folding it into the state stream would
+// hand every open page a few hundred entries a second.
+let reqState = { enabled: false, limit: 0, entries: [] };
+let reqRows = new Map();
+let reqRenderedKey = "";
+let reqError = "";
+let reqToggling = false;
+// Until when a confirmation such as "cleared" stays on screen. The list is
+// polled once a second, and a note the poll immediately rewrites is a note
+// nobody reads.
+let reqNoteUntil = 0;
+
+function reqNote(cls, text, holdMs) {
+  const note = $("req-note");
+  note.className = "note" + (cls ? " " + cls : "");
+  note.textContent = text || "";
+  if (holdMs) reqNoteUntil = Date.now() + holdMs;
+}
+
+async function loadRequestLog() {
+  if (reqToggling) return;
+  try {
+    const res = await api("/api/request-log");
+    reqState = await res.json();
+    reqState.entries = reqState.entries || [];
+    reqError = "";
+    renderRequests(false);
+  } catch (e) {
+    reqError = e.message;
+    updateRequestChrome();
+  }
+}
+
+// outboundBadge describes an outbound the way the page shows it: a tunnel's
+// selector by the tunnel's name, a node by the name it was given.
+function outboundBadge(tag) {
+  if (!tag) return { cls: "badge", text: "—" };
+  if (tag === "direct") return { cls: "badge", text: t("req.outDirect") };
+  if (tag === "block") return { cls: "badge down", text: t("req.outBlock") };
+  if (tag === "proxy") return { cls: "badge primary", text: t("req.outProxy") };
+  if (tag === "auto") return { cls: "badge primary", text: t("req.outAuto") };
+  if (tag.startsWith("route-")) return { cls: "badge primary", text: t("req.outTunnel", tag.slice(6)) };
+  if (tag.startsWith("tunnel-")) return { cls: "badge primary", text: t("req.outTunnel", tag.slice(7)) };
+  if (tag.startsWith("node-")) {
+    const n = nodeByTag(tag);
+    return { cls: "badge primary", text: t("req.outNode", n ? n.name : tag.slice(5)) };
+  }
+  return { cls: "badge", text: tag };
+}
+
+// requestChain is what the chosen outbound resolved to: the tunnel behind a
+// selector, or the node behind the proxy group. It is left out when it says
+// the same thing as the badge above it.
+function requestChain(e) {
+  const labels = [];
+  for (const tag of e.chain || []) {
+    const label = outboundBadge(tag).text;
+    if (labels[labels.length - 1] !== label) labels.push(label);
+  }
+  if (labels.length < 2) return "";
+  return labels.join(" → ");
+}
+
+function requestStatus(e) {
+  if (e.blocked) return { cls: "badge down", text: t("req.blocked"), title: e.error || "" };
+  if (e.error) return { cls: "badge down", text: t("req.failed"), title: e.error };
+  if (!e.closed) return { cls: "badge live", text: t("req.active"), title: "" };
+  return { cls: "badge", text: t("req.done"), title: "" };
+}
+
+function requestKind(e) {
+  const bits = [];
+  if (e.network) bits.push(e.network.toUpperCase());
+  if (e.protocol) bits.push(e.protocol.toUpperCase());
+  if (e.destination && e.destination !== e.target) bits.push(e.destination);
+  return bits.join(" · ");
+}
+
+function requestTitle(e) {
+  const lines = [e.target || ""];
+  if (e.inbound) lines.push(t("req.tipInbound") + ": " + e.inbound);
+  if (e.source) lines.push(t("req.tipSource") + ": " + e.source);
+  if (e.destination && e.destination !== e.target) lines.push(t("req.tipAddress") + ": " + e.destination);
+  lines.push(t("req.tipRule") + ": " + (e.rule || t("req.final")));
+  if ((e.chain || []).length) lines.push(t("req.tipChain") + ": " + e.chain.join(" → "));
+  if (e.error) lines.push(t("req.tipError") + ": " + e.error);
+  return lines.join("\n");
+}
+
+function formatMillis(ms) {
+  if (ms < 1000) return Math.round(ms) + " ms";
+  if (ms < 60000) return (ms / 1000).toFixed(1) + " s";
+  const m = Math.floor(ms / 60000);
+  const s = Math.round((ms % 60000) / 1000);
+  return m + "m " + (s < 10 ? "0" : "") + s + "s";
+}
+
+function buildRequestRow() {
+  const row = el("div", "req-row");
+  const time = el("span", "req-time");
+  const target = el("div");
+  const host = el("span", "req-host");
+  const kind = el("span", "req-kind");
+  target.appendChild(host);
+  target.appendChild(kind);
+  const rule = el("span", "req-rule-cell");
+  const out = el("div", "req-out");
+  const ob = el("span", "badge");
+  const chain = el("span", "req-chain");
+  out.appendChild(ob);
+  out.appendChild(chain);
+  const traffic = el("span", "req-traffic");
+  const up = el("span", "up");
+  const down = el("span", "down");
+  traffic.appendChild(up);
+  traffic.appendChild(down);
+  const dur = el("span", "req-dur");
+  const status = el("span", "badge");
+  row.append(time, target, rule, out, traffic, dur, status);
+  row._cells = { time, host, kind, rule, ob, chain, up, down, dur, status };
+  return row;
+}
+
+function updateRequestRow(row, e) {
+  const c = row._cells;
+  // The timestamp is RFC 3339 from the client, which is on this machine: the
+  // wall clock is already in it. Slicing keeps the same result in every web
+  // view, some of which refuse a fraction longer than milliseconds.
+  c.time.textContent = typeof e.time === "string" && e.time.length >= 19 ? e.time.slice(11, 19) : "";
+  c.host.textContent = e.target || "—";
+  c.kind.textContent = requestKind(e);
+  c.rule.textContent = e.rule || t("req.final");
+  c.rule.className = "req-rule-cell" + (e.rule ? "" : " none");
+  c.rule.title = e.rule || t("req.final");
+  const badge = outboundBadge(e.outbound);
+  c.ob.className = badge.cls;
+  c.ob.textContent = badge.text;
+  c.chain.textContent = requestChain(e);
+  c.chain.title = (e.chain || []).join(" → ");
+  c.up.textContent = "↑ " + formatBytes(e.upload || 0);
+  c.down.textContent = "↓ " + formatBytes(e.download || 0);
+  c.dur.textContent = formatMillis(e.duration_ms || 0);
+  const status = requestStatus(e);
+  c.status.className = status.cls;
+  c.status.textContent = status.text;
+  c.status.title = status.title || "";
+  row.title = requestTitle(e);
+}
+
+function requestMatches(e, needle) {
+  if (!needle) return true;
+  const hay = [
+    e.target, e.rule, e.outbound, e.network, e.protocol, e.source, e.destination,
+    outboundBadge(e.outbound).text, requestStatus(e).text,
+  ].concat(e.chain || []);
+  return hay.filter(Boolean).join(" ").toLowerCase().includes(needle);
+}
+
+function renderRequests(force) {
+  const list = $("req-list");
+  if (!list) return;
+  const needle = ($("req-filter").value || "").trim().toLowerCase();
+  const all = reqState.entries || [];
+  const shown = all.filter((e) => requestMatches(e, needle));
+  const key = lang + "\u0000" + String(!!reqState.enabled) + "\u0000" + needle + "\u0000" +
+    shown.map((e) => e.id).join(",");
+  if (!force && key === reqRenderedKey) {
+    // The same rows in the same order: only their numbers move.
+    for (const e of shown) {
+      const row = reqRows.get(e.id);
+      if (row) updateRequestRow(row, e);
+    }
+  } else {
+    reqRenderedKey = key;
+    reqRows = new Map();
+    list.textContent = "";
+    if (!shown.length) {
+      const msg = !reqState.enabled ? t("req.emptyOff")
+        : all.length ? t("req.emptyFilter") : t("req.empty");
+      list.appendChild(el("div", "empty-state req-empty", msg));
+    } else {
+      for (const e of shown) {
+        const row = buildRequestRow();
+        updateRequestRow(row, e);
+        reqRows.set(e.id, row);
+        list.appendChild(row);
+      }
+    }
+  }
+  updateRequestChrome(shown.length);
+}
+
+function updateRequestChrome(shown) {
+  const total = (reqState.entries || []).length;
+  const toggle = $("req-enabled");
+  if (!reqToggling) toggle.checked = !!reqState.enabled;
+  $("req-enabled-text").textContent = reqState.enabled ? t("req.recording") : t("req.paused");
+  $("c-requests").textContent = total || "";
+  const needle = ($("req-filter").value || "").trim();
+  if (reqError) {
+    reqNote("bad", reqError);
+  } else if (Date.now() < reqNoteUntil) {
+    // Something the person just did is still being confirmed.
+  } else if (needle) {
+    reqNote("", t("req.filtered", shown === undefined ? total : shown, total));
+  } else if (total) {
+    reqNote("", t("req.count", total, reqState.limit || 0));
+  } else {
+    reqNote("", "");
+  }
+}
+
+$("req-enabled").addEventListener("change", async () => {
+  const want = $("req-enabled").checked;
+  reqToggling = true;
+  $("req-enabled").disabled = true;
+  try {
+    const res = await api("/api/request-log", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: want }),
+    });
+    reqState = await res.json();
+    reqState.entries = reqState.entries || [];
+    reqError = "";
+  } catch (e) {
+    $("req-enabled").checked = !want;
+    reqError = e.message;
+  } finally {
+    reqToggling = false;
+    $("req-enabled").disabled = false;
+    renderRequests(true);
+  }
+});
+
+$("req-clear").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/request-log", { method: "DELETE" });
+    reqState = await res.json();
+    reqState.entries = reqState.entries || [];
+    reqError = "";
+  } catch (e) {
+    reqError = e.message;
+  }
+  renderRequests(true);
+  // Says the button did something. Held long enough to be read rather than
+  // being replaced by the next poll.
+  if (!reqError) reqNote("good", t("req.cleared"), 2000);
+});
+
+$("req-filter").addEventListener("input", () => renderRequests(true));
+
 async function loadGeneratedConfig() {
   const out = $("genconfig");
   out.textContent = t("loading");
@@ -4543,6 +4931,12 @@ async function waitForRemoval(limitMs) {
 }
 
 applyLanguage();
+
+// The request viewer refreshes itself while it is on screen. Polling only the
+// open pane keeps the rest of the interface from carrying the whole list.
+setInterval(() => {
+  if (TOKEN && currentPane() === "requests") loadRequestLog();
+}, 1000);
 
 if (!TOKEN) {
   document.body.textContent = t("notoken");

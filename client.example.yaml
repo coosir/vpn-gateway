@@ -169,4 +169,15 @@ proxy_rules:
   - geoip: [cn]
     outbound: direct
 
+# Recent connections, for checking that traffic followed the rules: which
+# rule matched, which tunnel or node carried it, and how much went each way.
+# The list is shown under "请求日志" in the interface.
+#
+# It is off unless switched on, and nothing is written to disk: entries live
+# in memory, the oldest are dropped first, and the list is cleared when the
+# client stops. Turning it on does not restart the routing engine.
+# request_log:
+#   enabled: true
+#   limit: 500
+
 log_level: warn

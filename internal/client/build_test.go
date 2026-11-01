@@ -257,14 +257,19 @@ func TestUnknownTunnelInRuleIsRejected(t *testing.T) {
 	}
 }
 
-func TestBlockTargetUsesRejectAction(t *testing.T) {
+// A blocking rule goes to the block outbound rather than an inline reject
+// action, so the request viewer sees the connection it refused.
+func TestBlockTargetUsesTheBlockOutbound(t *testing.T) {
 	cfg := baseConfig()
 	cfg.Rules = []Rule{{Domain: []string{"ads.example.com"}, Tunnel: TargetBlock}}
 	for _, r := range routeRules(t, build(t, cfg, testTunnels())) {
 		domains, _ := r["domain"].([]any)
 		if len(domains) == 1 && domains[0] == "ads.example.com" {
-			if r["action"] != "reject" {
-				t.Errorf("blocked rule action is %v, want reject", r["action"])
+			if r["outbound"] != tagBlock {
+				t.Errorf("blocked rule outbound is %v, want %s", r["outbound"], tagBlock)
+			}
+			if r["action"] != nil {
+				t.Errorf("blocked rule carries action %v; it must reach the tracker", r["action"])
 			}
 			return
 		}
