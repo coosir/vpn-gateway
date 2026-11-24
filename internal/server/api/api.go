@@ -17,6 +17,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vpn-gateway/vpn-gateway/internal/server"
+	"github.com/vpn-gateway/vpn-gateway/internal/server/certs"
+	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/tunnel"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
 	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
@@ -45,8 +48,11 @@ type Server struct {
 	usersMgr   *users.Manager
 	trojanAuth TrojanPasswordGenerator
 
-	store    TunnelStore
-	portBase int
+	store              TunnelStore
+	portBase           int
+	subscriptions      *subscription.Manager
+	subscriptionConfig server.SubscriptionConfig
+	subscriptionTLS    *certs.Material
 }
 
 // New builds the API server.
@@ -103,6 +109,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.postUser))
 	mux.HandleFunc("PUT /api/v1/users/{username}", s.adminAuth(s.putUser))
 	mux.HandleFunc("DELETE /api/v1/users/{username}", s.adminAuth(s.deleteUser))
+
+	// A subscription can download a profile, but cannot enter API middleware.
+	mux.HandleFunc("GET /sub/{token}/{format}", s.getSubscription)
+	mux.HandleFunc("GET /api/v1/users/{username}/subscriptions", s.adminAuth(s.listSubscriptions))
+	mux.HandleFunc("POST /api/v1/users/{username}/subscriptions", s.adminAuth(s.createSubscription))
+	mux.HandleFunc("DELETE /api/v1/users/{username}/subscriptions/{id}", s.adminAuth(s.deleteSubscription))
 
 	// Client endpoints (Authenticated user or Admin)
 	mux.HandleFunc("GET /api/v1/tunnels", s.auth(s.listTunnels))

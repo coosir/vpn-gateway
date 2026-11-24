@@ -139,6 +139,20 @@ func (d *DynamicAuthenticator) TrackConnection(username, token, tunnel string, c
 	d.conns[token][id] = trackedConn{conn: conn, tunnel: tunnel}
 	d.connsMu.Unlock()
 
+	// Revocation may have happened after the handshake was checked but before
+	// this connection was registered. Recheck after registration so it cannot
+	// escape a concurrent revocation's connection snapshot.
+	if d.validator != nil {
+		uname, _, valid := d.validator.Validate(token)
+		allowed := true
+		if ac, ok := d.validator.(AccessChecker); ok {
+			allowed = ac.CanUse(username, tunnel)
+		}
+		if !valid || uname != username || !allowed {
+			_ = conn.Close()
+		}
+	}
+
 	return func() {
 		d.connsMu.Lock()
 		if m, ok := d.conns[token]; ok {
@@ -191,7 +205,7 @@ func (d *DynamicAuthenticator) RevokeSession(token string) {
 	}
 
 	if len(conns) > 0 && d.log != nil {
-		d.log.Info("revoked session and closed active trojan connections", "token", token, "closed_connections", len(conns))
+		d.log.Info("revoked session and closed active trojan connections", "closed_connections", len(conns))
 	}
 }
 

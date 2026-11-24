@@ -61,6 +61,15 @@ trojan:
 
   log_level: warn
 
+# Optional connection-only subscriptions for Surge / Clash Verge (Mihomo).
+# A trusted HTTPS reverse proxy must serve /sub/ on base_url. Publish only
+# /sub/, not the control API. Its port must not collide with trojan.listen.
+# server_address is the public Trojan host:port, including any NAT mapping.
+# The admin page's Users -> Subscriptions issues, resets and revokes links.
+# subscriptions:
+#   base_url: https://subscriptions.example.com:8443
+#   server_address: vpn.example.dyndns.org:443
+
 # A trojan tunnel has no agent to say whether it works, and the protocol will
 # not say either: a node that is down, one that no longer takes the password
 # and one whose own network is gone all still answer TLS. So the server fetches

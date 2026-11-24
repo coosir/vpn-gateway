@@ -29,6 +29,7 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/server/proxy"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/runtime"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/store"
+	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/tunnel"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
 )
@@ -141,7 +142,22 @@ func run(configPath string, check bool, logLevel string) error {
 		return err
 	}
 
-	trojanAuth := proxy.NewDynamicAuthenticator(usersMgr, log)
+	subs, err := subscription.New(st, usersMgr)
+	if err != nil {
+		return fmt.Errorf("load subscriptions: %w", err)
+	}
+	var validator proxy.SessionValidator = usersMgr
+	if cfg.Subscriptions.Enabled() {
+		validator = subscription.Validator{Sessions: usersMgr, Subscriptions: subs}
+	}
+	trojanAuth := proxy.NewDynamicAuthenticator(validator, log)
+	var tunnelNames []string
+	for _, tc := range cfg.Tunnels {
+		tunnelNames = append(tunnelNames, tc.Name)
+	}
+	if cfg.Subscriptions.Enabled() {
+		subs.SetPasswords(trojanAuth, tunnelNames)
+	}
 	usersMgr.SetRevokeHooks(
 		func(username string) { trojanAuth.RevokeUser(username) },
 		func(token string) { trojanAuth.RevokeSession(token) },
@@ -154,11 +170,13 @@ func run(configPath string, check bool, logLevel string) error {
 	defer stop()
 
 	var listener *proxy.Proxy
+	var subscriptionTLS *certs.Material
 	if !cfg.Trojan.Disabled {
 		mat, err := resolveTLS(cfg)
 		if err != nil {
 			return err
 		}
+		subscriptionTLS = mat
 		if mat.SelfSigned {
 			log.Info("using a self-signed certificate; clients must pin it",
 				"fingerprint", mat.Fingerprint)
@@ -210,6 +228,23 @@ func run(configPath string, check bool, logLevel string) error {
 	apiErr := make(chan error, 1)
 	apiSrv := api.New(mgr, token, usersMgr, log, trojanAuth)
 	apiSrv.SetTunnelStore(st, cfg.PortBase)
+	if err := apiSrv.SetSubscriptions(subs, cfg.Subscriptions, subscriptionTLS); err != nil {
+		return err
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				subs.Sweep()
+			}
+		}
+	}()
 	go func() {
 		apiErr <- api.Serve(ctx, cfg.APIListen, apiSrv.Handler(), log)
 	}()

@@ -886,3 +886,97 @@ every one of them.
   what the gateway says when it turns one down, are still to be seen. Built
   from the 2022 Linux client (`iNodeClient_Linux_X64.tar.gz`); another
   version may name or place things differently.
+
+## Connection-only subscriptions (Surge / Clash Verge)
+
+The server can issue separate, per-user subscriptions without changing the
+native client's username/password login. Configure the public endpoints:
+
+```yaml
+subscriptions:
+  base_url: https://subscriptions.example.com:8443
+  server_address: vpn.example.com:443
+```
+
+`base_url` is an HTTPS origin with no path, query, fragment or credentials.
+`server_address` is the reachable Trojan host and port, including any NAT
+mapping. The proxy still uses the SNI and certificate configured under
+`trojan`. Omit both subscription settings to disable subscriptions, including
+connections from previously downloaded profiles.
+
+Keep `api_listen` on loopback. Put a reverse proxy with a publicly trusted
+certificate in front of **only `/sub/`**. Its listening port must differ from
+the Trojan listener. For example, an nginx virtual host on port 8443:
+
+```nginx
+server {
+    listen 8443 ssl;
+    server_name subscriptions.example.com;
+    ssl_certificate /etc/letsencrypt/live/subscriptions.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/subscriptions.example.com/privkey.pem;
+
+    location ^~ /sub/ {
+        access_log off;
+        error_log /dev/null crit;
+        proxy_pass http://127.0.0.1:8642;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "no-store" always;
+    }
+    location / { return 404; }
+}
+```
+
+Obtain and renew the certificate using the existing certificate management
+process. Do not log subscription URLs, cache responses at a CDN/proxy, or send
+links to an external subscription converter. The URL is a bearer credential.
+The API serves HTTP behind the trusted TLS terminator; it does not trust
+`Host` or forwarded headers to construct public links.
+
+Open the existing private admin page, then **用户 → 订阅**. Generate a link for
+a named device, copy the Surge or Clash URL, and import it as a remote profile
+in the third-party client. Links are shown only when created; list responses
+never expose download tokens or proxy passwords. Expiry defaults to 90 days
+and must be within one year. Reset revokes the old grant before issuing a
+new 90-day grant; if issuance fails, generate a new one from the dialog.
+
+The profiles contain the user's authorized, enabled tunnels and a manual
+select group. Traffic follows the selected tunnel; there is no automatic
+DIRECT fallback. With no authorized nodes the group rejects traffic. These
+are basic connection profiles: they do not export corporate DNS settings or
+the native client's routing rules. Users needing split routing or internal
+DNS should configure those in the third-party client. UDP is usable only
+where the selected underlying tunnel supports it.
+
+Subscriptions cannot log in to the API, view challenges/logs, answer MFA,
+or start, stop or reconnect tunnels. An administrator must first make the
+tunnel ready through the existing tools. Downloading a profile or attempting
+a proxy connection does not initiate a VPN login.
+
+Each grant has independent download and proxy credentials. Download tokens
+are stored only as SHA-256 hashes. Grants survive server restarts, including
+credentials cached by clients. Revocation invalidates the link and cached
+nodes and closes their active connections. Permission changes apply to each
+new connection and close disallowed connections. Password changes and user
+deletion invalidate all of that user's grants; recreating an account under
+the same username does not inherit them. Expiration rejects new downloads
+and connections immediately and closes existing streams within one second.
+Revoking a subscription does not log the native client out.
+
+The existing boundary is maintained: users are authorized per tunnel, while
+users of the same tunnel share its underlying VPN session/network. A user
+can share a subscription; device labels identify grants, not physical devices.
+Self-signed Trojan certificates are pinned in both output formats. Neither
+format disables certificate verification. The HTTPS download endpoint still
+needs a certificate trusted by the third-party client's profile downloader.
+
+The administrator-only endpoints are:
+
+- `GET /api/v1/users/{username}/subscriptions`: list metadata.
+- `POST /api/v1/users/{username}/subscriptions`: issue a grant; JSON accepts
+  `label` and optional RFC3339 `expires_at`, returning metadata and `links`.
+- `DELETE /api/v1/users/{username}/subscriptions/{id}`: revoke a grant.
+
+`GET /sub/{token}/clash` and `GET /sub/{token}/surge` accept only the download
+token in the URL, not login cookies or API tokens. Removing a grant is final;
+to roll back the feature, remove the subscription configuration and restart.
+The additive SQLite migration leaves the existing users and tunnels intact.

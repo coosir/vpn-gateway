@@ -999,3 +999,20 @@ func TestCloseDisallowedClosesOnlyWhatWasWithdrawn(t *testing.T) {
 		t.Errorf("the connection to the tunnel bob keeps was closed: %v", err)
 	}
 }
+
+// A revoke can land between handshake validation and connection registration.
+// The late arrival must not escape the snapshot taken by RevokeSession.
+func TestTrackConnectionRechecksRevocation(t *testing.T) {
+	v := &accessValidator{session: map[string]string{}, allowed: map[string]map[string]bool{}}
+	v.set("bob", "office")
+	auth := NewDynamicAuthenticator(v, slog.New(slog.DiscardHandler))
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	untrack := auth.TrackConnection("bob", "already_revoked", "office", conn)
+	defer untrack()
+	peer.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := peer.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("late registration survived revocation: %v", err)
+	}
+}

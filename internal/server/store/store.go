@@ -22,6 +22,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server"
+	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
 )
 
@@ -59,6 +60,8 @@ var migrations = []string{
 		tunnel   TEXT NOT NULL,
 		PRIMARY KEY (username, tunnel)
 	);`,
+	// 3: independent connection-only subscriptions. No foreign key: SaveUsers replaces all rows.
+	`CREATE TABLE subscriptions (id TEXT PRIMARY KEY, record TEXT NOT NULL);`,
 }
 
 // Store is the server's database.
@@ -314,3 +317,37 @@ func putUsers(db execer, us []users.User) error {
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+// LoadSubscriptions implements subscription.Store.
+func (s *Store) LoadSubscriptions() ([]subscription.Record, error) {
+	rows, err := s.db.Query(`SELECT record FROM subscriptions ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []subscription.Record
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var r subscription.Record
+		if err := json.Unmarshal([]byte(raw), &r); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+func (s *Store) PutSubscription(r subscription.Record) error {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO subscriptions (id,record) VALUES (?,?)`, r.ID, string(raw))
+	return err
+}
+func (s *Store) DeleteSubscription(id string) error {
+	_, err := s.db.Exec(`DELETE FROM subscriptions WHERE id = ?`, id)
+	return err
+}

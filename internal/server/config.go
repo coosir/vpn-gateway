@@ -68,6 +68,8 @@ type Config struct {
 	// Trojan configures the listener clients connect to.
 	Trojan TrojanConfig `yaml:"trojan"`
 
+	Subscriptions SubscriptionConfig `yaml:"subscriptions,omitempty"`
+
 	// Probe checks that tunnels without an agent of their own -- an upstream
 	// trojan node above all -- actually carry traffic.
 	Probe ProbeConfig `yaml:"probe,omitempty"`
@@ -433,6 +435,12 @@ func (c *Config) Validate() error {
 		errs = append(errs, fmt.Errorf("pull_policy: want missing, always or never, got %q", c.PullPolicy))
 	}
 	errs = append(errs, c.Trojan.validate()...)
+	if err := c.Subscriptions.Validate(); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Subscriptions.Enabled() && c.Trojan.Disabled {
+		errs = append(errs, errors.New("subscriptions require the trojan listener"))
+	}
 	errs = append(errs, c.Alerts.validate()...)
 	if c.Probe.Interval < 10*time.Second {
 		errs = append(errs, fmt.Errorf("probe.interval: want at least 10s, got %s", c.Probe.Interval))

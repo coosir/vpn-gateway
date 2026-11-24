@@ -297,6 +297,21 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
   </form>
 </dialog>
 
+<dialog id="subs-dlg">
+  <div class="dlg-head"><span id="subs-title">订阅</span><button type="button" class="link x" data-close>关闭</button></div>
+  <div class="dlg-body">
+    <p class="meta">仅用于连接已就绪的授权隧道，不提供登录、隧道启停或验证功能。链接只显示一次，请妥善保存。</p>
+    <form id="subs-form">
+      <label class="f"><span>名称（例如设备名）</span><input name="label" maxlength="80" autocomplete="off"></label>
+      <label class="f"><span>有效天数</span><input name="days" type="number" min="1" max="365" value="90" required></label>
+      <button class="btn primary">生成订阅链接</button>
+    </form>
+    <div id="subs-links"></div>
+    <div id="subs-list"></div>
+    <div class="err" id="subs-err"></div>
+  </div>
+</dialog>
+
 <script>
 (function () {
 "use strict";
@@ -897,6 +912,68 @@ async function showLogs(name) {
 }
 $("logs-refresh").addEventListener("click", () => showLogs(logsFor));
 
+// ---- subscriptions -------------------------------------------------------
+let subscriptionUser = "";
+function subscriptionPath() { return "/api/v1/users/" + encodeURIComponent(subscriptionUser) + "/subscriptions"; }
+async function openSubscriptions(username) {
+  subscriptionUser = username;
+  $("subs-title").textContent = username + " 的订阅";
+  $("subs-links").replaceChildren();
+  $("subs-err").textContent = "";
+  $("subs-form").reset();
+  $("subs-dlg").showModal();
+  await loadSubscriptions();
+}
+async function loadSubscriptions() {
+  try {
+    const list = await api("GET", subscriptionPath());
+    const root = $("subs-list"); root.replaceChildren();
+    if (!list.length) root.append(h("p", { class: "meta" }, "还没有订阅"));
+    for (const item of list) {
+      root.append(h("div", { class: "f" },
+        h("span", {}, (item.label || "未命名设备") + " · " + (item.valid ? "有效" : "已失效") + " · " + new Date(item.expires_at).toLocaleString()),
+        h("div", {},
+          h("button", { class: "btn small", type: "button", onclick: () => resetSubscription(item) }, "重置"), " ",
+          h("button", { class: "btn small danger", type: "button", onclick: () => revokeSubscription(item) }, "撤销"))));
+    }
+  } catch (e) { $("subs-err").textContent = e.message; }
+}
+function showSubscriptionLinks(data) {
+  const root = $("subs-links"); root.replaceChildren();
+  for (const [format, url] of Object.entries(data.links)) {
+    const input = h("input", { type: "text", readonly: true, value: url, onclick: ev => ev.target.select() });
+    root.append(h("label", { class: "f" }, h("span", {}, format === "clash" ? "Clash Verge / Mihomo" : "Surge"), input));
+  }
+}
+$("subs-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = $("subs-form"); const button = f.querySelector("button");
+  button.disabled = true; $("subs-err").textContent = "";
+  try {
+    const expires = new Date(Date.now() + Number(f.days.value) * 86400000).toISOString();
+    const data = await api("POST", subscriptionPath(), { label: f.label.value.trim(), expires_at: expires });
+    showSubscriptionLinks(data); await loadSubscriptions();
+  } catch (e) { $("subs-err").textContent = e.message; }
+  finally { button.disabled = false; }
+});
+async function revokeSubscription(item) {
+  if (!confirm("撤销此订阅？已保存的节点也会失效，相关连接会断开。")) return;
+  try {
+    await api("DELETE", subscriptionPath() + "/" + encodeURIComponent(item.id));
+    $("subs-links").replaceChildren(); await loadSubscriptions();
+  } catch (e) { $("subs-err").textContent = e.message; }
+}
+async function resetSubscription(item) {
+  if (!confirm("重置此订阅？旧链接和节点会失效，新链接需要重新导入，有效期为 90 天。")) return;
+  try {
+    await api("DELETE", subscriptionPath() + "/" + encodeURIComponent(item.id));
+    $("subs-links").replaceChildren();
+    const data = await api("POST", subscriptionPath(), { label: item.label });
+    showSubscriptionLinks(data);
+  } catch (e) { $("subs-err").textContent = "重置未完成，请检查列表后重新生成：" + e.message; }
+  await loadSubscriptions();
+}
+
 // ---- users ---------------------------------------------------------------
 
 async function loadUsers() {
@@ -912,6 +989,7 @@ async function loadUsers() {
       h("td", { class: "meta" }, u.created_at ? new Date(u.created_at).toLocaleString() : ""),
       h("td", { style: "text-align:right" },
         h("button", { class: "btn small", onclick: () => openUser(u) }, "编辑"), " ",
+        info.subscriptions ? h("button", { class: "btn small", onclick: () => openSubscriptions(u.username) }, "订阅") : null, " ",
         h("button", { class: "btn small danger", onclick: () => removeUser(u.username) }, "删除"))));
   }
 }

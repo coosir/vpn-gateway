@@ -612,3 +612,16 @@ func verifyPassword(hash, password string) bool {
 	}
 	return subtle.ConstantTimeCompare([]byte(hash), []byte(password)) == 1
 }
+
+// CredentialStamp binds a subscription to this account and password. A deleted
+// and recreated account cannot inherit the previous account's subscriptions.
+func (m *Manager) CredentialStamp(username string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	u, ok := m.users[username]
+	if !ok {
+		return ""
+	}
+	h := sha256.Sum256([]byte(u.PasswordHash + "\x00" + u.CreatedAt.UTC().Format(time.RFC3339Nano)))
+	return hex.EncodeToString(h[:])
+}

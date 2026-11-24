@@ -1,7 +1,10 @@
 package store
 
 import (
+	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
@@ -79,5 +82,39 @@ func TestSeedOnceThenEditByRow(t *testing.T) {
 	us, _ = st.LoadUsers()
 	if len(us) != 1 || us[0].Username != "bob" || !us[0].Restricted || len(us[0].Tunnels) != 2 || us[0].Tunnels[1] != "office" {
 		t.Fatalf("users after save = %+v", us)
+	}
+}
+
+func TestSubscriptionsSurviveRestartAndUserReplacement(t *testing.T) {
+	dir := t.TempDir()
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := subscription.Record{ID: "id", Username: "alice", TokenHash: "hash", ProxySecret: "secret", OwnerStamp: "stamp", CreatedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour)}
+	if err := st.PutSubscription(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveUsers([]users.User{{Username: "alice", PasswordHash: "h"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	got, err := st.LoadSubscriptions()
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], r) {
+		t.Fatalf("restored: %+v %v", got, err)
+	}
+	if err := st.DeleteSubscription(r.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.LoadSubscriptions()
+	if err != nil || len(got) != 0 {
+		t.Fatalf("deleted: %+v %v", got, err)
 	}
 }
