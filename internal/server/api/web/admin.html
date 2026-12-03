@@ -261,6 +261,7 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
           <label class="f"><span>VNC 端口</span><input type="number" name="vnc_port" min="0"><small>仅需要图形登录的客户端</small></label>
           <label class="f"><span>cap_add</span><input type="text" name="cap_add" placeholder="NET_ADMIN"></label>
           <label class="f"><span>devices</span><input type="text" name="devices" placeholder="/dev/net/tun"></label>
+          <label class="f"><span>security_opt</span><input type="text" name="security_opt" placeholder="seccomp=unconfined"><small>仅个别厂商客户端需要</small></label>
         </div>
         <label class="f" data-show="probe"><span>探测地址</span><input type="text" name="probe_url" placeholder="默认使用全局 probe.url；off 关闭"></label>
         <div class="note" id="ports"></div>
@@ -768,6 +769,7 @@ $("tunnel-form").provider.addEventListener("change", () => {
   if (p && (!editing || !f.image.value)) f.image.value = p.image || "";
   if (p && (!editing || !f.cap_add.value)) f.cap_add.value = (p.cap_add || []).join(", ");
   if (p && (!editing || !f.devices.value)) f.devices.value = (p.devices || []).join(", ");
+  if (p && (!editing || !f.security_opt.value)) f.security_opt.value = (p.security_opt || []).join(", ");
   syncForm();
 });
 $("tunnel-form").password_source.addEventListener("change", syncForm);
@@ -801,6 +803,7 @@ function openTunnel(cfg) {
     f.image.value = c.image || "";
     f.cap_add.value = (c.cap_add || []).join(", ");
     f.devices.value = (c.devices || []).join(", ");
+    f.security_opt.value = (c.security_opt || []).join(", ");
   }
   f.server.value = c.server || "";
   f.username.value = c.username || "";
@@ -851,6 +854,7 @@ $("tunnel-form").addEventListener("submit", async ev => {
     t.vnc_port = parseInt(f.vnc_port.value, 10) || 0;
     t.cap_add = splitList(f.cap_add.value);
     t.devices = splitList(f.devices.value);
+    t.security_opt = splitList(f.security_opt.value);
     if (editing) { t.data_port = editing.data_port; t.control_port = editing.control_port; }
   } else {
     t.probe_url = f.probe_url.value.trim();

@@ -83,6 +83,7 @@ type Provider struct {
 	Image       string   `json:"image,omitempty"`
 	CapAdd      []string `json:"cap_add,omitempty"`
 	Devices     []string `json:"devices,omitempty"`
+	SecurityOpt []string `json:"security_opt,omitempty"`
 	NoContainer bool     `json:"no_container,omitempty"`
 }
 
@@ -106,6 +107,9 @@ var providers = []Provider{
 	{Name: "atrust", Label: "深信服 aTrust", Image: "coosir/vg-sangfor:latest"},
 	{Name: "inode", Label: "H3C iNode", Image: "coosir/vg-inode:latest",
 		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"}},
+	{Name: "forticlient", Label: "FortiClient（EMS 下发 IPsec / SAML）", Image: "coosir/vg-forticlient:latest",
+		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"},
+		SecurityOpt: []string{"seccomp=unconfined"}},
 	{Name: "mock", Label: "Mock（测试用）", Image: "coosir/vg-mock:latest"},
 }
 

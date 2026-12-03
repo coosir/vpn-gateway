@@ -26,8 +26,8 @@ Phases 0 to 2 are complete and verified end to end. What works today:
   `trojan` (upstream Trojan proxy/VPN node forwarding, no container);
   `mock` (no VPN, for testing); `easyconnect` and `atrust` via
   zju-connect; `fortinet`, `globalprotect`, `pulse`, `f5`, `juniper`, `array`
-  and `anyconnect` via OpenConnect; `inode` and a generic `vendor` tier for
-  clients with no reimplementation
+  and `anyconnect` via OpenConnect; `inode`, `forticlient` (FortiClient managed
+  by EMS) and a generic `vendor` tier for clients with no reimplementation
 - `vpn-gateway-server`: container orchestration, per-tunnel supervision and
   restart backoff, the client-facing control API
 - user authentication: optional server-side username & hashed password
@@ -142,6 +142,17 @@ there is no network to fetch a stylesheet or a font from.
 | GlobalProtect | `globalprotect` | `openconnect` | same |
 | Pulse / F5 / Juniper / Array / AnyConnect | `pulse` `f5` `juniper` `array` `anyconnect` | `openconnect` | same |
 | H3C iNode | `inode` | `inode` | H3C's installer, `NET_ADMIN`, `/dev/net/tun` |
+| FortiClient managed by EMS (IPsec, SAML) | `forticlient` | `forticlient` | `NET_ADMIN`, `/dev/net/tun`, `seccomp=unconfined`, `vnc_port` |
+
+`forticlient` is for a Fortinet VPN the endpoint is not configured for at
+all: FortiClient registers with EMS (invitation code or address), someone signs
+in on the page EMS opens, and EMS pushes the VPN. Fortinet's own client runs in
+the container with its window on a virtual screen. The first sign-in, and any
+SAML sign-in the VPN asks for, are done there over VNC. The registration and the
+browser's session are kept in the tunnel's `/data`. A FortiGate SSL VPN with a
+password is `fortinet` instead. The image is built only when someone asks
+(`make push-forticlient`), never to a public registry: Fortinet's licence does
+not allow passing the client on.
 
 The `openconnect` image covers seven protocols because OpenConnect does. They
 are all reimplementations, so none of them needs a vendor's own client.

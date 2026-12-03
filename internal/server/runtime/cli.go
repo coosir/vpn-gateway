@@ -174,6 +174,9 @@ func (c *CLI) Create(ctx context.Context, spec Spec) error {
 	for _, dev := range spec.Devices {
 		args = append(args, "--device", dev)
 	}
+	for _, opt := range spec.SecurityOpt {
+		args = append(args, "--security-opt", opt)
+	}
 	args = append(args, "--label", LabelManaged+"=true")
 	for k, v := range spec.Labels {
 		args = append(args, "--label", k+"="+v)

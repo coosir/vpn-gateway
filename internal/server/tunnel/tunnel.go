@@ -1056,16 +1056,17 @@ func (t *Tunnel) reconcile(ctx context.Context) error {
 		}
 
 		spec := runtime.Spec{
-			Name:       name,
-			Image:      t.cfg.Image,
-			Network:    t.cfg.NetworkName(),
-			Hostname:   cleanHostname("pc-" + t.cfg.Name),
-			MacAddress: deterministicMAC(t.cfg.Name),
-			Volumes:    []string{fmt.Sprintf("%s:/data", tunnelDir)},
-			EnvFile:    t.cfg.EnvFilePath(t.stateDir),
-			Ports:      ports,
-			CapAdd:     t.cfg.CapAdd,
-			Devices:    t.cfg.Devices,
+			Name:        name,
+			Image:       t.cfg.Image,
+			Network:     t.cfg.NetworkName(),
+			Hostname:    cleanHostname("pc-" + t.cfg.Name),
+			MacAddress:  deterministicMAC(t.cfg.Name),
+			Volumes:     []string{fmt.Sprintf("%s:/data", tunnelDir)},
+			EnvFile:     t.cfg.EnvFilePath(t.stateDir),
+			Ports:       ports,
+			CapAdd:      t.cfg.CapAdd,
+			Devices:     t.cfg.Devices,
+			SecurityOpt: t.cfg.SecurityOpt,
 			Labels: map[string]string{
 				runtime.LabelConfigHash: hash,
 				contract.LabelProvider:  t.cfg.Provider,
@@ -1401,9 +1402,15 @@ func (t *Tunnel) writeEnvFile() (string, error) {
 
 	// The hash covers everything that would require a new container, not just
 	// the environment.
-	sum := sha256.Sum256([]byte(body + "\x00" + t.cfg.Image + "\x00" +
+	spec := body + "\x00" + t.cfg.Image + "\x00" +
 		strings.Join(t.cfg.CapAdd, ",") + "\x00" + strings.Join(t.cfg.Devices, ",") + "\x00" +
-		fmt.Sprint(t.cfg.DataPort, t.cfg.ControlPort, t.cfg.VNCPort)))
+		fmt.Sprint(t.cfg.DataPort, t.cfg.ControlPort, t.cfg.VNCPort)
+	// Only when set, so the containers of every tunnel without it keep the
+	// hash they were created with and are not recreated by an upgrade.
+	if len(t.cfg.SecurityOpt) > 0 {
+		spec += "\x00" + strings.Join(t.cfg.SecurityOpt, ",")
+	}
+	sum := sha256.Sum256([]byte(spec))
 	hash := hex.EncodeToString(sum[:8])
 
 	path := t.cfg.EnvFilePath(t.stateDir)

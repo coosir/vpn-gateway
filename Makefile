@@ -14,7 +14,7 @@ DIST_OS   ?= linux
 DIST_ARCH ?= amd64
 DIST      := dist/$(DIST_OS)-$(DIST_ARCH)
 
-.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base
+.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base image-forticlient push-forticlient
 
 all: build
 
@@ -222,6 +222,23 @@ push-inode-base: builder
 		-f images/inode-base/Dockerfile \
 		--build-arg INODE_INSTALLER=$(INODE_INSTALLER) \
 		-t $(INODE_BASE) .
+
+# FortiClient, managed by EMS: Fortinet's own client, installed from Fortinet's
+# package repository during the build, so nothing has to be supplied. It is
+# not among PUBLISHED: the image carries Fortinet's client, which its licence
+# does not let anyone pass on, so it is built and pushed only when asked for,
+# and only to a registry that is not public. The client is x86_64 only here,
+# and so is this.
+image-forticlient:
+	docker buildx build --load --platform linux/amd64 \
+		-f images/forticlient/Dockerfile \
+		-t $(REGISTRY)forticlient:$(IMAGE_TAG) .
+
+push-forticlient: builder
+	docker buildx build --push --builder $(BUILDER) \
+		--platform linux/amd64 \
+		-f images/forticlient/Dockerfile \
+		-t $(REGISTRY)forticlient:$(IMAGE_TAG) .
 
 clean:
 	rm -rf $(BIN) dist $(PACKED)

@@ -230,6 +230,10 @@ type TunnelConfig struct {
 	// reimplementations need neither, so this defaults to empty.
 	CapAdd  []string `yaml:"cap_add" json:"cap_add,omitempty"`
 	Devices []string `yaml:"devices" json:"devices,omitempty"`
+	// SecurityOpt relaxes the container's confinement, e.g.
+	// "seccomp=unconfined" for FortiClient, which uses the kernel keyring
+	// that the engine's default seccomp profile refuses.
+	SecurityOpt []string `yaml:"security_opt" json:"security_opt,omitempty"`
 
 	// Disabled keeps a tunnel's configuration without starting it, and
 	// without offering it to a client either.

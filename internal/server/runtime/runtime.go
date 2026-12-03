@@ -33,7 +33,10 @@ type Spec struct {
 
 	CapAdd  []string
 	Devices []string
-	Labels  map[string]string
+	// SecurityOpt is passed to the engine's --security-opt, for a vendor
+	// client that needs a syscall the default profile refuses.
+	SecurityOpt []string
+	Labels      map[string]string
 }
 
 // PortMap publishes ContainerPort on 127.0.0.1:HostPort.
