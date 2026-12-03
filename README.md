@@ -148,7 +148,9 @@ there is no network to fetch a stylesheet or a font from.
 all: FortiClient registers with EMS (invitation code or address), someone signs
 in on the page EMS opens, and EMS pushes the VPN. Fortinet's own client runs in
 the container with its window on a virtual screen. The first sign-in, and any
-SAML sign-in the VPN asks for, are done there over VNC. The registration and the
+SAML sign-in the VPN asks for, are done there over VNC, on `<server>:<vnc_port>`
+from the internal network. `vnc_port` is published on all of the server's
+addresses with no password, so the server's firewall must keep it internal. The registration and the
 browser's session are kept in the tunnel's `/data`. A FortiGate SSL VPN with a
 password is `fortinet` instead. The image is built only when someone asks
 (`make push-forticlient`), never to a public registry: Fortinet's licence does

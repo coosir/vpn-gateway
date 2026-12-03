@@ -166,7 +166,11 @@ func (c *CLI) Create(ctx context.Context, spec Spec) error {
 		args = append(args, "--env-file", spec.EnvFile)
 	}
 	for _, p := range spec.Ports {
-		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p.HostPort, p.ContainerPort))
+		ip := p.HostIP
+		if ip == "" {
+			ip = "127.0.0.1"
+		}
+		args = append(args, "-p", fmt.Sprintf("%s:%d:%d", ip, p.HostPort, p.ContainerPort))
 	}
 	for _, cap := range spec.CapAdd {
 		args = append(args, "--cap-add", cap)

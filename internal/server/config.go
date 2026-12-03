@@ -282,9 +282,11 @@ type TunnelConfig struct {
 	DataPort    int `yaml:"data_port" json:"data_port,omitempty"`
 	ControlPort int `yaml:"control_port" json:"control_port,omitempty"`
 
-	// VNCPort publishes the container's graphical login screen on this
-	// loopback port. Only needed by vendor clients that cannot log in
-	// headlessly; zero leaves the screen unpublished.
+	// VNCPort publishes the container's graphical login screen on this port,
+	// on every address of the server, so it can be reached from the internal
+	// network. Only needed by vendor clients that cannot log in headlessly;
+	// zero leaves the screen unpublished. The screen has no password: keep
+	// the port to the internal network with the server's firewall.
 	VNCPort int `yaml:"vnc_port" json:"vnc_port,omitempty"`
 }
 

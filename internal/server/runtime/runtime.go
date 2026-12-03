@@ -26,9 +26,10 @@ type Spec struct {
 	// engine's command line or in the host process list.
 	EnvFile string
 
-	// Ports maps a host loopback port to a container port. Nothing is ever
-	// published on a non-loopback address: an open SOCKS5 that tunnels into a
-	// corporate network would be a serious hole.
+	// Ports maps a host port to a container port, on loopback unless the
+	// mapping says otherwise. The data and control ports never say otherwise:
+	// an open SOCKS5 that tunnels into a corporate network would be a serious
+	// hole.
 	Ports []PortMap
 
 	CapAdd  []string
@@ -39,8 +40,10 @@ type Spec struct {
 	Labels      map[string]string
 }
 
-// PortMap publishes ContainerPort on 127.0.0.1:HostPort.
+// PortMap publishes ContainerPort on HostIP:HostPort.
 type PortMap struct {
+	// HostIP is the host address to publish on. Empty means 127.0.0.1.
+	HostIP        string
 	HostPort      int
 	ContainerPort int
 }
