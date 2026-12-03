@@ -116,7 +116,8 @@ mkdir -p /run/dbus
 dbus-daemon --system --fork || { echo "the system bus did not start" >&2; exit 1; }
 
 export DISPLAY=:1
-Xvfb :1 -screen 0 1366x850x24 -nolisten tcp >/dev/null 2>&1 &
+# Without GLX: the image carries no Mesa drivers to back it.
+Xvfb :1 -screen 0 1366x850x24 -nolisten tcp -extension GLX >/dev/null 2>&1 &
 for _ in $(seq 1 50); do
 	[ -e /tmp/.X11-unix/X1 ] && break
 	sleep 0.2
@@ -172,7 +173,7 @@ fi
 # not leave nothing to sign in with. As root, Chromium needs --no-sandbox.
 (
 	while kill -0 "$sched" 2>/dev/null; do
-		"$FCT/gui/FortiClient" --no-sandbox --disable-dev-shm-usage >/dev/null 2>&1
+		"$FCT/gui/FortiClient" --no-sandbox --disable-dev-shm-usage --disable-gpu >/dev/null 2>&1
 		sleep 2
 	done
 ) &

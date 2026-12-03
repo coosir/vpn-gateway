@@ -63,6 +63,13 @@ RUN apt-get update \
 #                           saves credentials in
 #   fonts-wqy-microhei      so a Chinese sign-in page is not boxes
 #   iproute2, procps, tini  the usual; tini because the daemons fork
+#
+# Then, in the same layer so the space is really saved:
+#   - the GUI's language packs but English and Simplified Chinese (~34MB);
+#   - Mesa's drivers and the LLVM and Z3 they link (~150MB). Xvfb depends on
+#     them, but nothing here draws in 3D: the screen runs without GLX, the
+#     window with --disable-gpu, and Firefox falls back to software rendering
+#     by itself.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       "forticlient=${FORTICLIENT_VERSION}" \
@@ -72,11 +79,17 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && test -x /opt/forticlient/fctsched \
  && ln -sf /opt/forticlient/forticlient-cli /usr/bin/forticlient \
- && sed -i 's#^Exec=/opt/forticlient/gui/FortiClient#Exec=/opt/forticlient/gui/FortiClient --no-sandbox --disable-dev-shm-usage#' \
+ && sed -i 's#^Exec=/opt/forticlient/gui/FortiClient#Exec=/opt/forticlient/gui/FortiClient --no-sandbox --disable-dev-shm-usage --disable-gpu#' \
       /usr/share/applications/forticlient*.desktop \
  && rm -f /etc/xdg/autostart/Fortitray.desktop \
  && mkdir -p /opt/vpn-gateway \
- && find /opt/forticlient -maxdepth 1 -type f > /opt/vpn-gateway/forticlient.files
+ && find /opt/forticlient -maxdepth 1 -type f > /opt/vpn-gateway/forticlient.files \
+ && find /opt/forticlient/gui/locales -name '*.pak' ! -name en-US.pak ! -name zh-CN.pak -delete \
+ && rm -rf /usr/lib/x86_64-linux-gnu/dri \
+      /usr/lib/x86_64-linux-gnu/libLLVM* \
+      /usr/lib/x86_64-linux-gnu/libgallium* \
+      /usr/lib/x86_64-linux-gnu/libz3.so* \
+ && test -f /opt/forticlient/gui/locales/en-US.pak
 
 COPY --from=agent /out/vg-agent /usr/local/bin/vg-agent
 COPY images/forticlient/start-forticlient.sh /opt/vpn-gateway/start-forticlient.sh
