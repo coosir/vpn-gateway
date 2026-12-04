@@ -362,7 +362,7 @@ func describe(ch contract.Challenge) string {
 	case contract.ChallengePassword:
 		return "a password or token"
 	case contract.ChallengeVNC:
-		return "a graphical login, which needs a client that can show it"
+		return "a graphical login, which an administrator finishes from the gateway admin page"
 	default:
 		return string(ch.Type)
 	}

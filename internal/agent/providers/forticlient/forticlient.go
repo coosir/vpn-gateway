@@ -210,7 +210,7 @@ func signInChallenge(vncPort int, now time.Time) *contract.Challenge {
 	return &contract.Challenge{
 		ID:   fmt.Sprintf("vnc-%d", now.UnixNano()),
 		Type: contract.ChallengeVNC,
-		Prompt: "FortiClient is waiting on its screen. Connect a VNC viewer to the gateway server on the port below, " +
+		Prompt: "FortiClient is waiting on its screen. Open the tunnel's screen from the gateway admin page (画面), " +
 			"finish the EMS sign-in if it asks, then connect the VPN that EMS pushed and sign in on its page. " +
 			"The registration and the browser's session are kept for next time.",
 		VNCPort:   vncPort,

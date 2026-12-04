@@ -61,8 +61,6 @@ const (
 	// vncContainerPort is where an image that needs a graphical login serves
 	// it, by convention across the tier that wraps a vendor client.
 	vncContainerPort = 5901
-	// vncHostIP is where the screen is published on the host.
-	vncHostIP = "0.0.0.0"
 )
 
 // Snapshot is the server's view of one tunnel, as served to clients.
@@ -1040,11 +1038,10 @@ func (t *Tunnel) reconcile(ctx context.Context) error {
 		{HostPort: t.cfg.ControlPort, ContainerPort: contract.PortControl},
 	}
 	if t.cfg.VNCPort > 0 {
-		// A graphical login screen, published on every address of the host so
-		// someone on the internal network can sign in from their own desk.
-		// The screen has no password of its own: the server's firewall is
-		// what decides who reaches it.
-		ports = append(ports, runtime.PortMap{HostIP: vncHostIP, HostPort: t.cfg.VNCPort, ContainerPort: vncContainerPort})
+		// A graphical login screen. It has no password of its own, so it is
+		// published on the host's loopback only: people reach it through the
+		// admin page, which relays it to an administrator's browser.
+		ports = append(ports, runtime.PortMap{HostPort: t.cfg.VNCPort, ContainerPort: vncContainerPort})
 	}
 
 	if !st.Exists {
@@ -1417,11 +1414,6 @@ func (t *Tunnel) writeEnvFile() (string, error) {
 	// hash they were created with and are not recreated by an upgrade.
 	if len(t.cfg.SecurityOpt) > 0 {
 		spec += "\x00" + strings.Join(t.cfg.SecurityOpt, ",")
-	}
-	// Also only when set: a screen published before it moved off loopback
-	// needs a new container to move with it.
-	if t.cfg.VNCPort > 0 {
-		spec += "\x00vnc@" + vncHostIP
 	}
 	sum := sha256.Sum256([]byte(spec))
 	hash := hex.EncodeToString(sum[:8])

@@ -258,7 +258,7 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
         <div style="height:14px"></div>
         <div class="grid2" data-show="container">
           <label class="f"><span>最多尝试次数</span><input type="number" name="max_attempts" min="0"><small>0 = 使用默认值</small></label>
-          <label class="f"><span>VNC 端口</span><input type="number" name="vnc_port" min="0"><small>仅需要图形登录的客户端；可在本页「画面」里直接打开。端口监听服务器所有地址（0.0.0.0），无密码，请用防火墙限制在内网</small></label>
+          <label class="f"><span>VNC 端口</span><input type="number" name="vnc_port" min="0"><small>仅需要图形登录的客户端；只监听服务器本机，通过本页「画面」打开</small></label>
           <label class="f"><span>cap_add</span><input type="text" name="cap_add" placeholder="NET_ADMIN"></label>
           <label class="f"><span>devices</span><input type="text" name="devices" placeholder="/dev/net/tun"></label>
           <label class="f"><span>security_opt</span><input type="text" name="security_opt" placeholder="seccomp=unconfined"><small>仅个别厂商客户端需要</small></label>
@@ -654,7 +654,7 @@ function challenge(name, ch) {
       return h("div", { class: "challenge" },
         h("p", {}, h("b", {}, "需要图形界面登录")), prompt,
         h("p", {}, h("button", { class: "btn primary", type: "button", onclick: () => openScreen(name) }, "在浏览器中打开画面")),
-        h("p", { class: "note" }, "在新标签页里操作隧道的图形界面；也可以用 VNC 客户端连服务器的 " + (ch.vnc_port || "VNC") + " 端口。"));
+        h("p", { class: "note" }, "在新标签页里操作隧道的图形界面。"));
     case "password":
       return h("div", { class: "challenge" }, h("p", {}, h("b", {}, "需要密码")), prompt, answerBox("密码", "password"));
     case "sms":

@@ -326,10 +326,9 @@ tunnels:
   # pushes the remote access VPN (usually IPsec with SAML). Fortinet's own
   # client runs with its window on a virtual screen; when it needs a person
   # (the first EMS sign-in, a SAML sign-in for the VPN), open the tunnel's
-  # screen from the admin page (button 画面, a browser tab), or connect a VNC
-  # viewer to <this server>:<vnc_port> from the internal network. vnc_port is
-  # published on all of the server's addresses and has no password, so keep it
-  # off the internet with the server's firewall.
+  # screen from the admin page (button 画面, a browser tab). vnc_port is
+  # published on the server's loopback only, because the screen has no
+  # password; the admin page relays it to signed-in administrators.
   # The registration and the browser's session are kept in the tunnel's /data,
   # so the invitation is used once. Built by hand (make push-forticlient) to a
   # private registry, because Fortinet's licence does not allow passing the

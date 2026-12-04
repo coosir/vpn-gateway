@@ -150,9 +150,9 @@ in on the page EMS opens, and EMS pushes the VPN. Fortinet's own client runs in
 the container with its window on a virtual screen. The first sign-in, and any
 SAML sign-in the VPN asks for, are done on that screen: an administrator opens
 it from the tunnel's 「画面」 button on the admin page, in a browser tab (noVNC,
-relayed by the server's own API), or with a VNC viewer on
-`<server>:<vnc_port>` from the internal network. `vnc_port` is published on all of the server's
-addresses with no password, so the server's firewall must keep it internal. The registration and the
+relayed by the server's own API). `vnc_port` is published on the server's
+loopback only, since the screen has no password; the admin page is the only
+way in. The registration and the
 browser's session are kept in the tunnel's `/data`. A FortiGate SSL VPN with a
 password is `fortinet` instead. The image is built only when someone asks
 (`make push-forticlient`), never to a public registry: Fortinet's licence does
