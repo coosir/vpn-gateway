@@ -53,6 +53,8 @@ type Server struct {
 	subscriptions      *subscription.Manager
 	subscriptionConfig server.SubscriptionConfig
 	subscriptionTLS    *certs.Material
+
+	vncTickets vncTickets
 }
 
 // New builds the API server.
@@ -136,12 +138,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/admin/tunnels/{name}", s.adminAuth(s.putTunnelConfig))
 	mux.HandleFunc("DELETE /api/v1/admin/tunnels/{name}", s.adminAuth(s.deleteTunnelConfig))
 
+	// A tunnel's screen in the browser (Admin only): the ticket is asked for
+	// with the token, and the WebSocket, which cannot send one, presents it.
+	mux.HandleFunc("POST /api/v1/admin/tunnels/{name}/vnc", s.adminAuth(s.postVNCTicket))
+	mux.HandleFunc("GET /api/v1/vnc/{ticket}", s.vncSocket)
+
 	// The admin page itself. It is public in the way a login page is: it
 	// holds no data, and everything it shows comes from the API above.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/", http.StatusFound)
 	})
 	mux.HandleFunc("GET /admin/", serveAdminPage)
+	mux.HandleFunc("GET /admin/vnc/{name}", serveVNCPage)
+	mux.Handle("GET /admin/novnc/", novncHandler())
 
 	return mux
 }

@@ -285,7 +285,8 @@ type TunnelConfig struct {
 	// VNCPort publishes the container's graphical login screen on this port,
 	// on every address of the server, so it can be reached from the internal
 	// network. Only needed by vendor clients that cannot log in headlessly;
-	// zero leaves the screen unpublished. The screen has no password: keep
+	// zero leaves the screen unpublished. Administrators can also open it in
+	// the browser from the admin page, through the API. The screen has no password: keep
 	// the port to the internal network with the server's firewall.
 	VNCPort int `yaml:"vnc_port" json:"vnc_port,omitempty"`
 }

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隧道画面</title>
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --surface: #1e293b; --hair: #334155; --hair-firm: #475569;
+  --ink: #e2e8f0; --dim: #94a3b8;
+  --primary: #2080f0; --live: #10b981; --down: #ef4444; --amber: #f59e0b;
+  --radius: 8px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: #0b1120; color: var(--ink); font: 14px/1.5 var(--sans); display: flex; flex-direction: column; }
+button, textarea { font: inherit; color: inherit; }
+a { color: var(--primary); }
+.hidden { display: none !important; }
+
+header { background: var(--surface); border-bottom: 1px solid var(--hair); display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 44px; flex: none; }
+.name { font-weight: 600; }
+.state { font-size: 13px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.dot.up { background: var(--live); } .dot.busy { background: var(--amber); } .dot.down { background: var(--down); }
+.tools { margin-left: auto; display: flex; gap: 6px; }
+.btn { border: 1px solid var(--hair-firm); background: transparent; border-radius: var(--radius); padding: 3px 10px; cursor: pointer; white-space: nowrap; font-size: 13px; }
+.btn:hover { background: #263449; }
+.btn.on { border-color: var(--primary); color: #fff; background: var(--primary); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+#paste { background: var(--surface); border-bottom: 1px solid var(--hair); padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; flex: none; }
+#paste textarea { flex: 1; min-height: 60px; max-height: 160px; resize: vertical; background: #0f172a; border: 1px solid var(--hair-firm); border-radius: var(--radius); padding: 6px 8px; }
+#paste .col { display: flex; flex-direction: column; gap: 6px; }
+#paste small { color: var(--dim); font-size: 12px; max-width: 260px; }
+
+#screen { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--dim); text-align: center; padding: 24px; pointer-events: none; }
+#msg > * { pointer-events: auto; }
+</style>
+</head>
+<body>
+<header>
+  <span class="name" id="name"></span>
+  <span class="state"><span class="dot" id="dot"></span><span id="state">准备中</span></span>
+  <div class="tools">
+    <button class="btn on" id="scale" type="button" title="把远端画面缩放到窗口大小">适应窗口</button>
+    <button class="btn" id="pasteBtn" type="button" title="把本机的文字送进远端">发送文字</button>
+    <button class="btn" id="again" type="button">重新连接</button>
+  </div>
+</header>
+<div id="paste" class="hidden">
+  <textarea id="text" placeholder="要送进远端的文字，例如邀请码、用户名。远端复制的内容也会出现在这里。"></textarea>
+  <div class="col">
+    <button class="btn" id="type" type="button">逐字键入</button>
+    <button class="btn" id="clip" type="button">放入远端剪贴板</button>
+    <small>「逐字键入」直接打到远端当前光标处；「放入远端剪贴板」之后在远端按 Ctrl+V 粘贴。</small>
+  </div>
+</div>
+<div id="screen"><div id="msg"></div></div>
+
+<script type="module">
+import RFB from "/admin/novnc/core/rfb.js";
+
+const TOKEN_KEY = "vg_admin_token";
+const name = decodeURIComponent(location.pathname.replace(/^\/admin\/vnc\//, "").replace(/\/$/, ""));
+const $ = id => document.getElementById(id);
+let rfb = null;
+
+document.title = name + " · 隧道画面";
+$("name").textContent = name;
+
+function status(text, cls) {
+  $("state").textContent = text;
+  $("dot").className = "dot " + (cls || "");
+}
+
+// message shows text over the screen; extra is an optional node under it.
+function message(text, extra) {
+  const box = $("msg");
+  box.replaceChildren();
+  if (!text) return;
+  const p = document.createElement("div");
+  p.textContent = text;
+  box.append(p);
+  if (extra) box.append(extra);
+}
+
+function token() {
+  try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; }
+}
+
+async function connect() {
+  if (rfb) { const old = rfb; rfb = null; old.disconnect(); }
+  $("screen").querySelectorAll("div:not(#msg)").forEach(n => n.remove());
+  const tok = token();
+  if (!tok) {
+    status("未登录", "down");
+    const a = document.createElement("a");
+    a.href = "/admin/"; a.textContent = "去管理页登录";
+    message("先在管理页用管理员账号登录，再从隧道上打开画面。", a);
+    return;
+  }
+  status("连接中", "busy");
+  message("正在连接隧道的画面…");
+  let ticket;
+  try {
+    const res = await fetch("/api/v1/admin/tunnels/" + encodeURIComponent(name) + "/vnc", {
+      method: "POST", headers: { Authorization: "Bearer " + tok },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    ticket = data;
+  } catch (e) {
+    status("无法连接", "down");
+    message("拿不到画面：" + e.message);
+    return;
+  }
+
+  const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + ticket.path;
+  const r = new RFB($("screen"), url, { shared: true });
+  rfb = r;
+  r.scaleViewport = $("scale").classList.contains("on");
+  r.resizeSession = false;
+  r.focusOnClick = true;
+  r.addEventListener("connect", () => {
+    if (rfb !== r) return;
+    status("已连接", "up");
+    message("");
+    r.focus();
+  });
+  r.addEventListener("disconnect", ev => {
+    if (rfb !== r) return;
+    rfb = null;
+    status("已断开", "down");
+    message(ev.detail.clean ? "画面已关闭。" : "连接断开了：隧道没有在运行，或者画面服务还没起来。");
+  });
+  r.addEventListener("credentialsrequired", () => {
+    // The containers' VNC servers take no password; one that asks is not ours.
+    status("需要密码", "down");
+    message("这个 VNC 服务要求密码，网关不支持。");
+    r.disconnect();
+  });
+  r.addEventListener("securityfailure", ev => {
+    status("认证失败", "down");
+    message("VNC 认证失败：" + (ev.detail.reason || ev.detail.status));
+  });
+  r.addEventListener("clipboard", ev => { $("text").value = ev.detail.text; });
+  r.addEventListener("desktopname", ev => { if (ev.detail.name) document.title = name + " · " + ev.detail.name; });
+}
+
+// keysym for one character: Latin-1 maps to itself, the rest of Unicode to
+// 0x01000000 + its code point, as X11 defines.
+function keysym(ch) {
+  if (ch === "\n") return 0xff0d;
+  if (ch === "\t") return 0xff09;
+  const cp = ch.codePointAt(0);
+  return cp < 0x100 ? cp : 0x01000000 | cp;
+}
+
+$("scale").addEventListener("click", () => {
+  const on = $("scale").classList.toggle("on");
+  if (rfb) rfb.scaleViewport = on;
+});
+$("pasteBtn").addEventListener("click", () => {
+  const hidden = $("paste").classList.toggle("hidden");
+  $("pasteBtn").classList.toggle("on", !hidden);
+  if (!hidden) $("text").focus();
+});
+$("again").addEventListener("click", connect);
+$("type").addEventListener("click", () => {
+  if (!rfb) return;
+  for (const ch of $("text").value.replace(/\r\n?/g, "\n")) rfb.sendKey(keysym(ch), null);
+  rfb.focus();
+});
+$("clip").addEventListener("click", () => {
+  if (!rfb) return;
+  rfb.clipboardPasteFrom($("text").value);
+  rfb.focus();
+});
+
+connect();
+</script>
+</body>
+</html>
