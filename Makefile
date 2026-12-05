@@ -14,7 +14,7 @@ DIST_OS   ?= linux
 DIST_ARCH ?= amd64
 DIST      := dist/$(DIST_OS)-$(DIST_ARCH)
 
-.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base image-forticlient push-forticlient fetch-forticlient
+.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base mirror-inode-base image-forticlient push-forticlient fetch-forticlient
 
 all: build
 
@@ -138,10 +138,18 @@ windows:
 # never builds anything, which is what lets it run somewhere that cannot reach
 # the sources these are assembled from.
 #
-# REGISTRY is the prefix everything is published under. IMAGE_TAG moves with
-# each release; a server pulls whatever the tag points at.
-REGISTRY  ?= coosir/vg-
-IMAGE_TAG ?= latest
+# REGISTRY is the prefix everything is published under: the self-hosted
+# registry, which serves plain HTTP. IMAGE_TAG moves with each release; a
+# server pulls whatever the tag points at.
+#
+# Plain HTTP has to be allowed wherever the registry is used: the builder
+# below is created with that allowed for REGISTRY_HOST, and the engine on this
+# machine (for --load builds and mirror-inode-base) and on the server (to
+# pull) needs it in /etc/docker/daemon.json:
+#   { "insecure-registries": ["192.168.2.32:5000"] }
+REGISTRY      ?= 192.168.2.32:5000/vpn-gateway/vg-
+REGISTRY_HOST := $(firstword $(subst /, ,$(REGISTRY)))
+IMAGE_TAG     ?= latest
 
 # Both architectures, so the same tag works on an x86 server and an ARM one.
 # Drop to one to halve the build time: PLATFORMS=linux/amd64
@@ -149,8 +157,10 @@ PLATFORMS ?= linux/amd64,linux/arm64
 
 # Building for more than one platform needs a builder that is not the default
 # one: the docker driver cannot do it. This creates a container-backed builder
-# once and reuses it.
-BUILDER ?= vpn-gateway
+# once and reuses it. Its BuildKit is told that REGISTRY_HOST speaks plain
+# HTTP, for pushing and for pulling vg-inode-base; a builder made before that
+# (the old "vpn-gateway") does not know, hence the new name.
+BUILDER ?= vpn-gateway-http
 
 # Everything the server pulls. inode is among them; its base, which carries
 # H3C's client, is built by hand -- see push-inode-base below.
@@ -168,8 +178,11 @@ image-%:
 
 # Create the multi-platform builder if it is not there yet.
 builder:
+	@mkdir -p $(BIN)
+	@printf '[registry."%s"]\n  http = true\n  insecure = true\n' $(REGISTRY_HOST) > $(BIN)/buildkitd.toml
 	@docker buildx inspect $(BUILDER) >/dev/null 2>&1 || \
-		docker buildx create --name $(BUILDER) --driver docker-container >/dev/null
+		docker buildx create --name $(BUILDER) --driver docker-container \
+			--buildkitd-config $(BIN)/buildkitd.toml >/dev/null
 	@docker buildx inspect $(BUILDER) --bootstrap >/dev/null
 
 # Build for every platform and publish. This is the one the server consumes.
@@ -184,7 +197,7 @@ push-%: builder
 		-f images/$*/Dockerfile \
 		-t $(REGISTRY)$*:$(IMAGE_TAG) .
 
-# iNode stands on a base image that carries H3C's client: coosir/vg-inode-base,
+# iNode stands on a base image that carries H3C's client: vg-inode-base,
 # built by hand from your own copy of the installer, and only when the client
 # or its system packages change. A tarball dropped into images/inode-base/ is
 # found by itself (git ignores it there); otherwise name it:
@@ -214,6 +227,14 @@ image-inode-base:
 		-f images/inode-base/Dockerfile \
 		--build-arg INODE_INSTALLER=$(INODE_INSTALLER) \
 		-t $(INODE_BASE) .
+
+# The base was published to Docker Hub before the registry moved. This copies
+# that one over instead of building it again from the installer.
+OLD_INODE_BASE ?= coosir/vg-inode-base:latest
+mirror-inode-base:
+	docker pull --platform linux/amd64 $(OLD_INODE_BASE)
+	docker tag $(OLD_INODE_BASE) $(INODE_BASE)
+	docker push $(INODE_BASE)
 
 push-inode-base: builder
 	@test -n "$(INODE_INSTALLER)" || { echo "set INODE_INSTALLER to H3C's installer"; exit 1; }

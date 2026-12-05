@@ -6,7 +6,7 @@
 #
 #   make push-inode-base    # with the installer in images/inode-base/
 #
-# coosir/vg-inode is built on it like every other image, so a change to the
+# vg-inode is built on it like every other image, so a change to the
 # agent never needs the installer. The client is x86_64 only, and so is this.
 
 # The client is installed and pruned in a stage of its own. The image takes

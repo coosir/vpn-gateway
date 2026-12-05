@@ -87,8 +87,13 @@ type Provider struct {
 	NoContainer bool     `json:"no_container,omitempty"`
 }
 
+// imageRegistry is the prefix the images are published under: the
+// self-hosted registry the Makefile's REGISTRY pushes to. It serves plain
+// HTTP, so the engine on the server has to list it as an insecure registry.
+const imageRegistry = "192.168.2.32:5000/vpn-gateway/vg-"
+
 func openconnect(name, label string) Provider {
-	return Provider{Name: name, Label: label, Image: "coosir/vg-openconnect:latest",
+	return Provider{Name: name, Label: label, Image: imageRegistry + "openconnect:latest",
 		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"}}
 }
 
@@ -103,14 +108,14 @@ var providers = []Provider{
 	openconnect("pulse", "Pulse Secure"),
 	openconnect("f5", "F5"),
 	openconnect("array", "Array Networks"),
-	{Name: "easyconnect", Label: "深信服 EasyConnect", Image: "coosir/vg-sangfor:latest"},
-	{Name: "atrust", Label: "深信服 aTrust", Image: "coosir/vg-sangfor:latest"},
-	{Name: "inode", Label: "H3C iNode", Image: "coosir/vg-inode:latest",
+	{Name: "easyconnect", Label: "深信服 EasyConnect", Image: imageRegistry + "sangfor:latest"},
+	{Name: "atrust", Label: "深信服 aTrust", Image: imageRegistry + "sangfor:latest"},
+	{Name: "inode", Label: "H3C iNode", Image: imageRegistry + "inode:latest",
 		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"}},
-	{Name: "forticlient", Label: "FortiClient（EMS 下发 IPsec / SAML）", Image: "coosir/vg-forticlient:latest",
+	{Name: "forticlient", Label: "FortiClient（EMS 下发 IPsec / SAML）", Image: imageRegistry + "forticlient:latest",
 		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"},
 		SecurityOpt: []string{"seccomp=unconfined"}},
-	{Name: "mock", Label: "Mock（测试用）", Image: "coosir/vg-mock:latest"},
+	{Name: "mock", Label: "Mock（测试用）", Image: imageRegistry + "mock:latest"},
 }
 
 func (s *Server) getAdminInfo(w http.ResponseWriter, r *http.Request) {

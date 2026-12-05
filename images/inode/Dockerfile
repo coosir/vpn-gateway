@@ -9,12 +9,12 @@
 # which dials a saved connection by itself on start; the agent writes that
 # connection, and the window -- and the desktop it would need -- never runs.
 #
-# The client comes from coosir/vg-inode-base (images/inode-base), which is
+# The client comes from vg-inode-base (images/inode-base), which is
 # built by hand from H3C's installer. This image only adds the agent, so it is
 # built and published with the others. The base is x86_64 only, and so is
 # this.
 
-ARG BASE=coosir/vg-inode-base:latest
+ARG BASE=192.168.2.32:5000/vpn-gateway/vg-inode-base:latest
 
 FROM golang:1.26-alpine AS agent
 WORKDIR /src

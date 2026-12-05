@@ -58,13 +58,29 @@ Images first. `make push` builds for both x86 and ARM and pushes one tag that
 works on either, so it does not matter which the server is:
 
 ```sh
-docker login                       # once, for wherever you publish
-
-make push                          # coosir/vg-mock, -sangfor, -openconnect
+make push                          # 192.168.2.32:5000/vpn-gateway/vg-mock, -sangfor, ...
 make push IMAGE_TAG=2026-08-30     # or pin a tag you can roll back to
 ```
 
-Publishing somewhere other than Docker Hub is a prefix:
+Images go to the self-hosted registry `192.168.2.32:5000`, which serves plain
+HTTP. Every engine that pushes to it or pulls from it -- your build machine and
+the server -- has to allow that, in `/etc/docker/daemon.json` (then restart
+Docker):
+
+```json
+{ "insecure-registries": ["192.168.2.32:5000"] }
+```
+
+With Podman it is `/etc/containers/registries.conf`:
+
+```toml
+[[registry]]
+location = "192.168.2.32:5000"
+insecure = true
+```
+
+The builder `make push` creates is told the same by itself. Publishing
+somewhere else is a prefix:
 
 ```sh
 make push REGISTRY=registry.example.com/vpn-gateway/vg-
@@ -95,7 +111,7 @@ route to the registry, and then the images have to be loaded another way:
 
 ```sh
 # on your machine
-docker save coosir/vg-sangfor:latest | gzip > sangfor.tgz
+docker save 192.168.2.32:5000/vpn-gateway/vg-sangfor:latest | gzip > sangfor.tgz
 # on the server
 gunzip -c sangfor.tgz | docker load
 ```
@@ -130,7 +146,7 @@ users:
 tunnels:
   - name: mock
     provider: mock
-    image: coosir/vg-mock:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-mock:latest
     server: mock.example
     username: tester
     extra:
@@ -315,7 +331,7 @@ If this fails, stop and fix it. Everything after this point assumes it works.
 
 - **`no container runtime found`** — the engine is not installed, or the
   service cannot reach its socket.
-- **`fetch coosir/vg-…: …`** — the server cannot reach the registry. Either
+- **`fetch 192.168.2.32:5000/vpn-gateway/vg-…: …`** — the server cannot reach the registry. Either
   publish somewhere it can, or set `pull_policy: never` and load the images
   with `docker save` and `docker load` as above.
 - **`tunnel=unreachable`** — the container is not answering. Look at it with
@@ -528,7 +544,7 @@ Add it:
   # Sangfor EasyConnect or aTrust. Change provider to atrust for the other.
   - name: corp
     provider: easyconnect
-    image: coosir/vg-sangfor:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-sangfor:latest
     server: vpn.corp.example
     username: alice
     password_env: CORP_PASSWORD
@@ -546,7 +562,7 @@ interface inside its container, so that container needs two extra things:
 ```yaml
   - name: corp-forti
     provider: fortinet        # or globalprotect, pulse, f5, juniper, …
-    image: coosir/vg-openconnect:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-openconnect:latest
     server: vpn.corp.example
     username: alice
     password_env: CORP_PASSWORD
@@ -559,7 +575,7 @@ interface inside its container, so that container needs two extra things:
 ```
 
 H3C iNode runs H3C's own client, which comes from a base image,
-`coosir/vg-inode-base`, built by hand from your copy of the installer. Put
+`192.168.2.32:5000/vpn-gateway/vg-inode-base`, built by hand from your copy of the installer. Put
 the tarball in `images/inode-base/` (git ignores it there) and publish the
 base once, and again only when the client changes:
 
@@ -567,7 +583,7 @@ base once, and again only when the client changes:
 make push-inode-base
 ```
 
-`coosir/vg-inode` adds the agent on top, so it needs no installer and is
+`192.168.2.32:5000/vpn-gateway/vg-inode` adds the agent on top, so it needs no installer and is
 published with the rest by `make push`. The server pulls it like any other
 image. The client is x86_64 only, and so are both images.
 
@@ -579,7 +595,7 @@ or an SMS code — the question would go to a window that is not there.
 ```yaml
   - name: corp-inode
     provider: inode
-    image: coosir/vg-inode:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-inode:latest
     server: vpn.corp.example      # or vpn.corp.example:4433
     username: alice
     password_env: CORP_INODE_PASSWORD
@@ -616,7 +632,7 @@ Set `manual: true` on those:
 ```yaml
   - name: yanfeng
     provider: anyconnect
-    image: coosir/vg-openconnect:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-openconnect:latest
     manual: true            # only ever dials when a person asks
 ```
 
@@ -697,7 +713,7 @@ one:
 ```yaml
   - name: corp-sso
     provider: anyconnect
-    image: coosir/vg-openconnect:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-openconnect:latest
     server: vpn.corp.example
     username: alice@corp.example   # only used to label the stored session
     manual: true

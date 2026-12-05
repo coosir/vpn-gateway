@@ -202,7 +202,7 @@ tunnels:
   # routing, the GUI and failover without touching a real VPN.
   - name: mock
     provider: mock
-    image: coosir/vg-mock:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-mock:latest
     server: mock.example.com
     username: tester
     # Nothing to lock out, so this one may as well come up by itself.
@@ -215,7 +215,7 @@ tunnels:
   # Sangfor EasyConnect.
   - name: school-ec
     provider: easyconnect
-    image: coosir/vg-sangfor:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-sangfor:latest
     server: vpn.example.edu.cn
     username: alice
     # Never put a password in this file. Point at an environment variable on
@@ -245,7 +245,7 @@ tunnels:
   # Pulse, F5, Juniper, Array and AnyConnect: change provider, not image.
   - name: corp-forti
     provider: fortinet
-    image: coosir/vg-openconnect:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-openconnect:latest
     server: vpn.corp.example
     username: alice
     password_env: CORP_FORTI_PASSWORD
@@ -286,7 +286,7 @@ tunnels:
   # When SMS verification is required, the prompt pops up in the client UI.
   - name: corp-cisco
     provider: anyconnect
-    image: coosir/vg-openconnect:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-openconnect:latest
     server: vpn.cisco.example:443
     username: alice
     password_env: CORP_CISCO_PASSWORD
@@ -307,7 +307,7 @@ tunnels:
   # SMS code cannot be served.
   - name: corp-inode
     provider: inode
-    image: coosir/vg-inode:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-inode:latest
     server: vpn.inode.example
     username: alice
     password_env: CORP_INODE_PASSWORD
@@ -335,7 +335,7 @@ tunnels:
   # client on (x86_64 only).
   - name: corp-forticlient
     provider: forticlient
-    image: coosir/vg-forticlient:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-forticlient:latest
     server: ABCDEFGH        # invitation code, or the EMS address; empty = do it on screen
     cap_add: [NET_ADMIN]
     devices: ["/dev/net/tun"]
@@ -353,7 +353,7 @@ tunnels:
   # Sangfor aTrust: the same image, a different protocol.
   - name: corp-atrust
     provider: atrust
-    image: coosir/vg-sangfor:latest
+    image: 192.168.2.32:5000/vpn-gateway/vg-sangfor:latest
     server: atrust.example.com
     username: alice
     password_env: CORP_ATRUST_PASSWORD

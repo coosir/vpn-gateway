@@ -364,7 +364,7 @@ The `mock` provider dials straight out and reports a synthetic network, so the
 whole pipeline can be exercised on any machine with Docker.
 
 ```sh
-make image-mock                        # builds coosir/vg-mock for this machine
+make image-mock                        # builds 192.168.2.32:5000/vpn-gateway/vg-mock for this machine
 cp config.example.yaml config.yaml     # the mock tunnel is enabled by default
 ./bin/vpn-gateway-server -config config.yaml -check
 ./bin/vpn-gateway-server -config config.yaml
@@ -454,8 +454,11 @@ make push      # build for x86 and ARM and publish them
 ```
 
 Images are built here and published; the server only pulls. That is what lets
-it run somewhere with no route to where these are assembled from. The prefix
-and tag are `REGISTRY` and `IMAGE_TAG`:
+it run somewhere with no route to where these are assembled from. They go to
+the self-hosted registry `192.168.2.32:5000/vpn-gateway/vg-*`, over plain HTTP:
+list `192.168.2.32:5000` under `insecure-registries` in `/etc/docker/daemon.json`
+on the build machine and the server (see docs/DEPLOY.md). The prefix and tag
+are `REGISTRY` and `IMAGE_TAG`:
 
 ```sh
 make push REGISTRY=registry.example.com/vpn-gateway/vg- IMAGE_TAG=2026-08-30

@@ -97,7 +97,7 @@ func (p *Provider) Capabilities() []string {
 func (p *Provider) Run(ctx context.Context, cfg agent.Config, rep agent.Reporter) error {
 	entrypoint := cfg.Str("entrypoint", defaultEntrypoint)
 	if _, err := os.Stat(entrypoint); err != nil {
-		return agent.Permanent(fmt.Errorf("%s is not in this image; use coosir/vg-forticlient: %w", entrypoint, err))
+		return agent.Permanent(fmt.Errorf("%s is not in this image; use the vg-forticlient image: %w", entrypoint, err))
 	}
 	p.vncPort = cfg.Int("vnc_port", defaultVNCPort)
 	if p.vncPort <= 0 || p.vncPort > 65535 {
