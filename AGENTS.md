@@ -48,3 +48,9 @@ fix(client): the window and the menu bar show the same thing (v1.0 build 0044)
 ```
 
 scope 用 `agent` / `client` / `server` / `openconnect` 等，纯版本号变更用 `chore:`。
+
+## 4. 服务端部署：默认使用 svr12
+
+服务端以后默认部署到 SSH 主机 `svr12`（`192.168.2.32`），除非当次明确指定其他主机。
+部署时同时核对配置文件和数据库中的隧道镜像地址，使用
+`192.168.2.32:5000/vpn-gateway/vg-*:latest`；已有数据库时，隧道配置以数据库为准。
