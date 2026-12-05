@@ -117,7 +117,7 @@ dbus-daemon --system --fork || { echo "the system bus did not start" >&2; exit 1
 
 export DISPLAY=:1
 # Without GLX: the image carries no Mesa drivers to back it.
-Xvfb :1 -screen 0 1366x850x24 -nolisten tcp -extension GLX >/dev/null 2>&1 &
+Xvfb :1 -screen 0 1366x850x24 -nolisten tcp -extension GLX 2>&1 | sed -u 's/^/xvfb: /' &
 for _ in $(seq 1 50); do
 	[ -e /tmp/.X11-unix/X1 ] && break
 	sleep 0.2
@@ -134,7 +134,7 @@ export DBUS_SESSION_BUS_ADDRESS
 # fixed one: the keyring only ever holds what this container saved.
 echo -n vpn-gateway | gnome-keyring-daemon --replace --unlock --components=secrets >/dev/null 2>&1
 
-openbox >/dev/null 2>&1 &
+openbox 2>&1 | sed -u 's/^/openbox: /' &
 # No password: the server publishes this port on its own loopback only.
 x11vnc -display :1 -rfbport "$VNC_PORT" -forever -shared -nopw -quiet \
 	-noxdamage >/dev/null 2>&1 &
@@ -171,10 +171,16 @@ fi
 
 # The window, as long as the container lives: closing it on the screen must
 # not leave nothing to sign in with. As root, Chromium needs --no-sandbox.
+# What it says goes to the agent's log: a window that never appears leaves
+# nothing else to go on. The desktop's right-click menu opens it, Firefox or a
+# terminal again by hand.
 (
 	while kill -0 "$sched" 2>/dev/null; do
-		"$FCT/gui/FortiClient" --no-sandbox --disable-dev-shm-usage --disable-gpu >/dev/null 2>&1
-		sleep 2
+		echo "starting the FortiClient window"
+		"$FCT/gui/FortiClient" --no-sandbox --disable-dev-shm-usage --disable-gpu </dev/null 2>&1 |
+			grep --line-buffered -v -e '^$' | sed -u 's/^/forticlient-gui: /'
+		echo "the FortiClient window exited"
+		sleep 5
 	done
 ) &
 gui=$!

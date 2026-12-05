@@ -62,6 +62,9 @@ RUN apt-get update \
 #   dbus-x11, gnome-keyring the session bus and the secret service the client
 #                           saves credentials in
 #   fonts-wqy-microhei      so a Chinese sign-in page is not boxes
+#   libgbm1 ... libcups2    what the window (Electron) links but the package
+#                           does not declare; without them it never appears
+#   xterm                   a shell on the screen, from the desktop's menu
 #   iproute2, procps, tini  the usual; tini because the daemons fork
 #
 # Then, in the same layer so the space is really saved:
@@ -76,6 +79,8 @@ RUN apt-get update \
       xvfb openbox x11vnc firefox-esr xdg-utils \
       dbus dbus-x11 gnome-keyring libsecret-1-0 \
       fonts-wqy-microhei iproute2 procps tini \
+      libgbm1 libdrm2 libxkbcommon0 libasound2 libatspi2.0-0 libcups2 \
+      libnss3 libxss1 libxtst6 xterm \
  && rm -rf /var/lib/apt/lists/* \
  && test -x /opt/forticlient/fctsched \
  && ln -sf /opt/forticlient/forticlient-cli /usr/bin/forticlient \
@@ -89,7 +94,11 @@ RUN apt-get update \
       /usr/lib/x86_64-linux-gnu/libLLVM* \
       /usr/lib/x86_64-linux-gnu/libgallium* \
       /usr/lib/x86_64-linux-gnu/libz3.so* \
- && test -f /opt/forticlient/gui/locales/en-US.pak
+ && test -f /opt/forticlient/gui/locales/en-US.pak \
+ && if ldd /opt/forticlient/gui/FortiClient /opt/forticlient/fctsched /opt/forticlient/iked \
+          /opt/forticlient/forticlient-cli /usr/bin/Xvfb /usr/bin/x11vnc | grep 'not found'; then \
+      echo "a library FortiClient or the screen needs is missing" >&2; exit 1; fi
+COPY images/forticlient/menu.xml /etc/xdg/openbox/menu.xml
 
 COPY --from=agent /out/vg-agent /usr/local/bin/vg-agent
 COPY images/forticlient/start-forticlient.sh /opt/vpn-gateway/start-forticlient.sh
