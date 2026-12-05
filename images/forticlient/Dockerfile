@@ -83,6 +83,8 @@ ARG DEBIAN_FRONTEND=noninteractive
 #   desktop-file-utils, acl, iptables, libnss3-tools, libudev1, libsecret-1-0,
 #   libayatana-appindicator3-1, libxss1, libxtst6
 #                           the rest of what the package depends on
+#   tint2                   a taskbar: launchers, the open windows, and the
+#                           tray fortitray's icon sits in
 #   xterm                   a shell on the screen, from the desktop's menu
 #   iproute2, procps, tini  the usual; tini because the daemons fork
 #
@@ -97,7 +99,7 @@ RUN apt-get update \
       dbus dbus-x11 gnome-keyring libsecret-1-0 \
       fonts-wqy-microhei iproute2 procps tini \
       libgbm1 libdrm2 libxkbcommon0 libasound2 libatspi2.0-0 libcups2 \
-      libnss3 libxss1 libxtst6 xterm \
+      libnss3 libxss1 libxtst6 xterm tint2 libnotify4 \
       desktop-file-utils acl iptables libnss3-tools libudev1 \
       libayatana-appindicator3-1 \
  && rm -rf /var/lib/apt/lists/* \
@@ -111,6 +113,8 @@ RUN apt-get update \
 # this normally downloads nothing else. Then:
 #   - the GUI's language packs but English and Simplified Chinese (~34MB);
 #   - the window started without the sandbox and the GPU, as root needs;
+#   - Fortitray's autostart entry removed: the start script runs fortitray
+#     itself, since fortitraylauncher only finds sessions through logind;
 #   - the list of what the package put in /opt/forticlient, which the start
 #     script uses to tell FortiClient's state from its files.
 RUN --mount=type=bind,from=forticlient-deb,source=/deb,target=/deb \
@@ -127,9 +131,11 @@ RUN --mount=type=bind,from=forticlient-deb,source=/deb,target=/deb \
  && find /opt/forticlient/gui/locales -name '*.pak' ! -name en-US.pak ! -name zh-CN.pak -delete \
  && test -f /opt/forticlient/gui/locales/en-US.pak \
  && if ldd /opt/forticlient/gui/FortiClient /opt/forticlient/fctsched /opt/forticlient/iked \
-          /opt/forticlient/forticlient-cli /usr/bin/Xvfb /usr/bin/x11vnc | grep 'not found'; then \
+          /opt/forticlient/forticlient-cli /opt/forticlient/fortitray \
+          /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/tint2 | grep 'not found'; then \
       echo "a library FortiClient or the screen needs is missing" >&2; exit 1; fi
 COPY images/forticlient/menu.xml /etc/xdg/openbox/menu.xml
+COPY images/forticlient/tint2rc /etc/xdg/tint2/tint2rc
 
 COPY --from=agent /out/vg-agent /usr/local/bin/vg-agent
 COPY images/forticlient/start-forticlient.sh /opt/vpn-gateway/start-forticlient.sh

@@ -102,6 +102,7 @@ pkill -9 -f "$FCT/" 2>/dev/null
 pkill -9 -x Xvfb 2>/dev/null
 pkill -9 -x x11vnc 2>/dev/null
 pkill -9 -x openbox 2>/dev/null
+pkill -9 -x tint2 2>/dev/null
 pkill -9 -f firefox-esr 2>/dev/null
 pkill -9 -x dbus-daemon 2>/dev/null
 pkill -x tail 2>/dev/null
@@ -116,6 +117,12 @@ mkdir -p /run/dbus
 dbus-daemon --system --fork || { echo "the system bus did not start" >&2; exit 1; }
 
 export DISPLAY=:1
+# What a desktop login would set, and what fortitray and iked look for: the
+# session's type and its runtime directory (iked reads the latter from
+# fortitray's environment to find the session).
+export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 XDG_CURRENT_DESKTOP=openbox
+export XDG_RUNTIME_DIR=/run/user/0
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # Without GLX: the image carries no Mesa drivers to back it.
 Xvfb :1 -screen 0 1366x850x24 -nolisten tcp -extension GLX 2>&1 | sed -u 's/^/xvfb: /' &
 for _ in $(seq 1 50); do
@@ -135,6 +142,8 @@ export DBUS_SESSION_BUS_ADDRESS
 echo -n vpn-gateway | gnome-keyring-daemon --replace --unlock --components=secrets >/dev/null 2>&1
 
 openbox 2>&1 | sed -u 's/^/openbox: /' &
+# A taskbar, with the tray fortitray's icon goes in.
+tint2 >/dev/null 2>&1 &
 # No password: the server publishes this port on its own loopback only.
 x11vnc -display :1 -rfbport "$VNC_PORT" -forever -shared -nopw -quiet \
 	-noxdamage >/dev/null 2>&1 &
@@ -169,6 +178,21 @@ if [ -n "${VG_FCT_REGISTER:-}" ] && [ "$(cat "$STATE/registered-to" 2>/dev/null)
 	save_opt
 fi
 
+# fortitray is FortiClient's agent in the desktop session. On a laptop
+# fortitraylauncher starts it for each logind session, which a container does
+# not have, so it is started here. It is more than an icon: the VPN's SAML
+# sign-in is handed to the session through it (FCT_VPN_SAML_RESPONSE), and
+# iked finds the session -- its bus, its runtime directory -- by finding
+# fortitray. Without it, connecting a SAML VPN waits forever for a browser
+# that never opens. It needs the daemons up, so it is retried until they are.
+(
+	while kill -0 "$sched" 2>/dev/null; do
+		"$FCT/fortitray" </dev/null 2>&1 | grep --line-buffered -v -e '^$' | sed -u 's/^/fortitray: /'
+		sleep 5
+	done
+) &
+tray=$!
+
 # The window, as long as the container lives: closing it on the screen must
 # not leave nothing to sign in with. As root, Chromium needs --no-sandbox.
 # What it says goes to the agent's log: a window that never appears leaves
@@ -194,8 +218,9 @@ say "desktop ready"
 stop() {
 	forticlient vpn disconnect >/dev/null 2>&1
 	save_opt
-	kill "$gui" "$tailer" 2>/dev/null
+	kill "$gui" "$tray" "$tailer" 2>/dev/null
 	pkill -f "$FCT/gui/FortiClient" 2>/dev/null
+	pkill -x fortitray 2>/dev/null
 	kill "$sched" 2>/dev/null
 	exit 0
 }

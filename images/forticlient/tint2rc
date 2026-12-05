@@ -1,0 +1,74 @@
+# The desktop's taskbar: launchers, the open windows, the tray FortiClient's
+# own tray agent (fortitray) puts its icon in, and a clock.
+panel_items = LTSC
+panel_size = 100% 34
+panel_margin = 0 0
+panel_padding = 4 2 4
+panel_background_id = 1
+panel_position = bottom center horizontal
+panel_layer = top
+panel_monitor = all
+wm_menu = 1
+panel_dock = 0
+strut_policy = follow_size
+autohide = 0
+
+rounded = 0
+border_width = 0
+background_color = #1e293b 100
+border_color = #334155 100
+
+rounded = 3
+border_width = 1
+background_color = #334155 100
+border_color = #475569 100
+
+rounded = 3
+border_width = 1
+background_color = #2080f0 100
+border_color = #2080f0 100
+
+launcher_padding = 2 2 4
+launcher_background_id = 0
+launcher_icon_size = 24
+launcher_icon_theme = hicolor
+launcher_tooltip = 1
+launcher_item_app = /usr/share/applications/forticlient.desktop
+launcher_item_app = /usr/share/applications/firefox-esr.desktop
+launcher_item_app = /usr/share/applications/debian-xterm.desktop
+
+taskbar_mode = single_desktop
+taskbar_padding = 2 2 4
+taskbar_background_id = 0
+taskbar_name = 0
+task_text = 1
+task_icon = 1
+task_centered = 0
+task_maximum_size = 220 28
+task_padding = 6 2 6
+task_font = sans 9
+task_font_color = #e2e8f0 100
+task_background_id = 2
+task_active_background_id = 3
+task_active_font_color = #ffffff 100
+mouse_left = toggle_iconify
+mouse_middle = close
+mouse_right = close
+
+systray_padding = 4 2 4
+systray_background_id = 0
+systray_icon_size = 22
+systray_sort = ascending
+
+time1_format = %H:%M
+time1_font = sans bold 10
+clock_font_color = #e2e8f0 100
+clock_padding = 6 0
+clock_background_id = 0
+
+tooltip_show_timeout = 0.3
+tooltip_hide_timeout = 0.1
+tooltip_padding = 6 4
+tooltip_background_id = 1
+tooltip_font_color = #e2e8f0 100
+tooltip_font = sans 9
