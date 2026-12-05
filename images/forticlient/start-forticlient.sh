@@ -151,6 +151,31 @@ tint2 >/dev/null 2>&1 &
 x11vnc -display :1 -rfbport "$VNC_PORT" -forever -shared -nopw -quiet \
 	-noxdamage >/dev/null 2>&1 &
 
+# --- what the VPN will need from the container -------------------------------
+
+# The IPsec VPN carries traffic through an XFRM interface, bind-mounts its own
+# /etc/hosts and rewrites /etc/resolv.conf; when any of them fails it drops
+# the tunnel with only "failed to configure routes and DNS". Say which one
+# would, now, in words that point at the fix.
+dev=$(ip -o route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+if ! err=$(ip link add vgxfrmprobe type xfrm dev "${dev:-eth0}" if_id 0x7fff 2>&1); then
+	echo "warning: cannot create an XFRM interface ($err): the IPsec VPN will not connect;" \
+		"on the server run: modprobe xfrm_interface (and add it to /etc/modules-load.d/)" >&2
+else
+	ip link del vgxfrmprobe 2>/dev/null
+fi
+probe=$(mktemp)
+if ! err=$(mount --bind "$probe" /etc/hosts 2>&1); then
+	echo "warning: cannot bind-mount over /etc/hosts ($err): the IPsec VPN will not connect;" \
+		"give the tunnel cap_add SYS_ADMIN and security_opt apparmor=unconfined" >&2
+else
+	umount /etc/hosts 2>/dev/null
+fi
+rm -f "$probe"
+if ! touch /etc/resolv.conf 2>/dev/null; then
+	echo "warning: /etc/resolv.conf cannot be written: the IPsec VPN's DNS will fail" >&2
+fi
+
 # --- FortiClient ----------------------------------------------------------------
 
 # fctsched is what systemd would run; it starts the other daemons (iked, the

@@ -142,7 +142,7 @@ there is no network to fetch a stylesheet or a font from.
 | GlobalProtect | `globalprotect` | `openconnect` | same |
 | Pulse / F5 / Juniper / Array / AnyConnect | `pulse` `f5` `juniper` `array` `anyconnect` | `openconnect` | same |
 | H3C iNode | `inode` | `inode` | H3C's installer, `NET_ADMIN`, `/dev/net/tun` |
-| FortiClient managed by EMS (IPsec, SAML) | `forticlient` | `forticlient` | `NET_ADMIN`, `/dev/net/tun`, `seccomp=unconfined`, `vnc_port` |
+| FortiClient managed by EMS (IPsec, SAML) | `forticlient` | `forticlient` | `NET_ADMIN`, `SYS_ADMIN`, `/dev/net/tun`, `seccomp=unconfined`, `apparmor=unconfined`, `vnc_port` |
 
 `forticlient` is for a Fortinet VPN the endpoint is not configured for at
 all: FortiClient registers with EMS (invitation code or address), someone signs

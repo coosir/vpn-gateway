@@ -113,8 +113,11 @@ var providers = []Provider{
 	{Name: "inode", Label: "H3C iNode", Image: imageRegistry + "inode:latest",
 		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"}},
 	{Name: "forticlient", Label: "FortiClient（EMS 下发 IPsec / SAML）", Image: imageRegistry + "forticlient:latest",
-		CapAdd: []string{"NET_ADMIN"}, Devices: []string{"/dev/net/tun"},
-		SecurityOpt: []string{"seccomp=unconfined"}},
+		// SYS_ADMIN and AppArmor off because the VPN bind-mounts its own
+		// /etc/hosts over the container's, and gives up on the tunnel when
+		// it cannot; seccomp off for the kernel keyring.
+		CapAdd: []string{"NET_ADMIN", "SYS_ADMIN"}, Devices: []string{"/dev/net/tun"},
+		SecurityOpt: []string{"seccomp=unconfined", "apparmor=unconfined"}},
 	{Name: "mock", Label: "Mock（测试用）", Image: imageRegistry + "mock:latest"},
 }
 

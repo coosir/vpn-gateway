@@ -337,10 +337,12 @@ tunnels:
     provider: forticlient
     image: 192.168.2.32:5000/vpn-gateway/vg-forticlient:latest
     server: ABCDEFGH        # invitation code, or the EMS address; empty = do it on screen
-    cap_add: [NET_ADMIN]
+    # SYS_ADMIN, and AppArmor's default profile off, because the VPN
+    # bind-mounts its own /etc/hosts and fails to connect when it cannot.
+    cap_add: [NET_ADMIN, SYS_ADMIN]
     devices: ["/dev/net/tun"]
     # FortiClient uses the kernel keyring, which the default profile refuses.
-    security_opt: ["seccomp=unconfined"]
+    security_opt: ["seccomp=unconfined", "apparmor=unconfined"]
     vnc_port: 15901
     extra:
       routes: "10.50.0.0/16"

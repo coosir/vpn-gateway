@@ -33,9 +33,11 @@
 #   make image-forticlient
 #   make push-forticlient
 #
-# The container needs NET_ADMIN and /dev/net/tun for the tunnel, and the
-# default seccomp profile relaxed (security_opt: seccomp=unconfined), because
-# FortiClient uses the kernel keyring.
+# The container needs NET_ADMIN and /dev/net/tun for the tunnel; SYS_ADMIN and
+# AppArmor's default profile off (apparmor=unconfined), because the VPN
+# bind-mounts its own /etc/hosts; and the default seccomp profile relaxed
+# (seccomp=unconfined), because FortiClient uses the kernel keyring. The
+# server's kernel needs IPsec's XFRM interfaces (module xfrm_interface).
 
 # The base: Debian with the desktop, the browser and FortiClient's libraries
 # (images/forticlient-base).
