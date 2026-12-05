@@ -14,7 +14,7 @@ DIST_OS   ?= linux
 DIST_ARCH ?= amd64
 DIST      := dist/$(DIST_OS)-$(DIST_ARCH)
 
-.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base image-forticlient push-forticlient
+.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base image-forticlient push-forticlient fetch-forticlient
 
 all: build
 
@@ -223,12 +223,34 @@ push-inode-base: builder
 		--build-arg INODE_INSTALLER=$(INODE_INSTALLER) \
 		-t $(INODE_BASE) .
 
-# FortiClient, managed by EMS: Fortinet's own client, installed from Fortinet's
-# package repository during the build, so nothing has to be supplied. It is
-# not among PUBLISHED: the image carries Fortinet's client, which its licence
-# does not let anyone pass on, so it is built and pushed only when asked for,
-# and only to a registry that is not public. The client is x86_64 only here,
-# and so is this.
+# FortiClient, managed by EMS: Fortinet's own client. Its .deb is pinned in the
+# Dockerfile by version and SHA-256 and downloaded from Fortinet's repository
+# in a build stage of its own; make fetch-forticlient keeps it in
+# images/forticlient/packages/ instead, so no build -- with either builder, or
+# after a cache prune -- downloads it again. It is not among PUBLISHED: the
+# image carries Fortinet's client, which its licence does not let anyone pass
+# on, so it is built and pushed only when asked for, and only to a registry
+# that is not public. The client is x86_64 only here, and so is this.
+FCT_DOCKERFILE := images/forticlient/Dockerfile
+FCT_SERIES     := $(shell sed -n 's/^ARG FORTICLIENT_SERIES=//p' $(FCT_DOCKERFILE))
+FCT_VERSION    := $(shell sed -n 's/^ARG FORTICLIENT_VERSION=//p' $(FCT_DOCKERFILE))
+FCT_SHA256     := $(shell sed -n 's/^ARG FORTICLIENT_SHA256=//p' $(FCT_DOCKERFILE))
+FCT_REPO       := https://repo.fortinet.com/repo/forticlient/$(FCT_SERIES)/ubuntu22
+FCT_DEB        := images/forticlient/packages/forticlient_$(FCT_VERSION)_amd64.deb
+
+fetch-forticlient: $(FCT_DEB)
+
+$(FCT_DEB):
+	@echo "downloading FortiClient $(FCT_VERSION)"
+	curl -fL --retry 3 -o $@.part $(FCT_REPO)/pool/non-free/f/forticlient/$(notdir $@) || { \
+		rm -f $@.part; \
+		echo "not in Fortinet's repository any more; the latest is:"; \
+		curl -fsSL $(FCT_REPO)/dists/stable/non-free/binary-amd64/Packages.gz | gunzip | \
+			grep -E '^(Version|SHA256):'; \
+		exit 1; }
+	echo "$(FCT_SHA256)  $@.part" | sha256sum -c -
+	mv $@.part $@
+
 image-forticlient:
 	docker buildx build --load --platform linux/amd64 \
 		-f images/forticlient/Dockerfile \

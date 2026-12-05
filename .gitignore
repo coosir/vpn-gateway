@@ -18,3 +18,8 @@ internal/clientbin/client.bin
 /vpn-gateway-server
 /vg-agent
 /vgctl
+
+# Fortinet's FortiClient package: not redistributable, kept locally by
+# `make fetch-forticlient` for `make image-forticlient`.
+/images/forticlient/packages/*.deb
+/images/forticlient/packages/*.deb.part

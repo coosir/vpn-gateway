@@ -155,7 +155,9 @@ loopback only, since the screen has no password; the admin page is the only
 way in. The registration and the
 browser's session are kept in the tunnel's `/data`. A FortiGate SSL VPN with a
 password is `fortinet` instead. The image is built only when someone asks
-(`make push-forticlient`), never to a public registry: Fortinet's licence does
+(`make push-forticlient`; `make fetch-forticlient` first keeps Fortinet's
+package in `images/forticlient/packages/` so builds do not download it again),
+never to a public registry: Fortinet's licence does
 not allow passing the client on.
 
 The `openconnect` image covers seven protocols because OpenConnect does. They
