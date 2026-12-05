@@ -156,9 +156,12 @@ way in. The registration and the
 browser's session are kept in the tunnel's `/data`. A FortiGate SSL VPN with a
 password is `fortinet` instead. The image is built only when someone asks
 (`make push-forticlient`; `make fetch-forticlient` first keeps Fortinet's
-package in `images/forticlient/packages/` so builds do not download it again),
-never to a public registry: Fortinet's licence does
-not allow passing the client on.
+package in `images/forticlient/packages/` so builds do not download it again).
+It stands on `vg-forticlient-base` -- Debian, the desktop, the browser and the
+libraries, with nothing of Fortinet's -- which is pushed by hand once, and
+again only when `images/forticlient-base/` changes
+(`make push-forticlient-base`). The FortiClient image goes only to a registry
+that is not public: Fortinet's licence does not allow passing the client on.
 
 The `openconnect` image covers seven protocols because OpenConnect does. They
 are all reimplementations, so none of them needs a vendor's own client.

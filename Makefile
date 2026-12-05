@@ -14,7 +14,7 @@ DIST_OS   ?= linux
 DIST_ARCH ?= amd64
 DIST      := dist/$(DIST_OS)-$(DIST_ARCH)
 
-.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base mirror-inode-base image-forticlient push-forticlient fetch-forticlient
+.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base mirror-inode-base image-forticlient push-forticlient fetch-forticlient image-forticlient-base push-forticlient-base
 
 all: build
 
@@ -258,6 +258,7 @@ FCT_VERSION    := $(shell sed -n 's/^ARG FORTICLIENT_VERSION=//p' $(FCT_DOCKERFI
 FCT_SHA256     := $(shell sed -n 's/^ARG FORTICLIENT_SHA256=//p' $(FCT_DOCKERFILE))
 FCT_REPO       := https://repo.fortinet.com/repo/forticlient/$(FCT_SERIES)/ubuntu22
 FCT_DEB        := images/forticlient/packages/forticlient_$(FCT_VERSION)_amd64.deb
+FCT_BASE       := $(REGISTRY)forticlient-base:$(IMAGE_TAG)
 
 fetch-forticlient: $(FCT_DEB)
 
@@ -275,13 +276,31 @@ $(FCT_DEB):
 image-forticlient:
 	docker buildx build --load --platform linux/amd64 \
 		-f images/forticlient/Dockerfile \
+		--build-arg BASE=$(FCT_BASE) \
 		-t $(REGISTRY)forticlient:$(IMAGE_TAG) .
 
 push-forticlient: builder
 	docker buildx build --push --builder $(BUILDER) \
 		--platform linux/amd64 \
 		-f images/forticlient/Dockerfile \
+		--build-arg BASE=$(FCT_BASE) \
 		-t $(REGISTRY)forticlient:$(IMAGE_TAG) .
+
+# vg-forticlient stands on vg-forticlient-base: Debian, the desktop, the
+# browser and the libraries FortiClient needs -- the slow, rarely changing
+# part, with nothing of Fortinet's in it. It is pushed by hand, once and when
+# images/forticlient-base/ changes; push-forticlient then only adds the
+# client, the desktop's settings and the agent.
+image-forticlient-base:
+	docker buildx build --load --platform linux/amd64 \
+		-f images/forticlient-base/Dockerfile \
+		-t $(FCT_BASE) .
+
+push-forticlient-base: builder
+	docker buildx build --push --builder $(BUILDER) \
+		--platform linux/amd64 \
+		-f images/forticlient-base/Dockerfile \
+		-t $(FCT_BASE) .
 
 clean:
 	rm -rf $(BIN) dist $(PACKED)
