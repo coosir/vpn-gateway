@@ -107,7 +107,7 @@ pkill -9 -f firefox-esr 2>/dev/null
 pkill -9 -x dbus-daemon 2>/dev/null
 pkill -x tail 2>/dev/null
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /run/dbus/pid
-rm -rf /tmp/.forticlient /var/run/forticlient
+rm -rf /tmp/.forticlient /var/run/forticlient /run/user/0/forticlient
 
 # --- the desktop --------------------------------------------------------------
 
@@ -122,7 +122,10 @@ export DISPLAY=:1
 # fortitray's environment to find the session).
 export XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 XDG_CURRENT_DESKTOP=openbox
 export XDG_RUNTIME_DIR=/run/user/0
-mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+# fortitray keeps its one-instance lock in $XDG_RUNTIME_DIR/forticlient,
+# which fortitraylauncher makes on a laptop. Without it fortitray only says
+# "Failed to create instance lock file [2]" and exits, again and again.
+mkdir -p "$XDG_RUNTIME_DIR/forticlient" && chmod 700 "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR/forticlient"
 # Without GLX: the image carries no Mesa drivers to back it.
 Xvfb :1 -screen 0 1366x850x24 -nolisten tcp -extension GLX 2>&1 | sed -u 's/^/xvfb: /' &
 for _ in $(seq 1 50); do
