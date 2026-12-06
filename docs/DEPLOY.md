@@ -10,6 +10,30 @@ setup.
 
 ## What goes where
 
+For this installation, deploy the server to SSH host `svr34`
+(`192.168.2.34`). The admin page is at
+`http://192.168.2.34:8642/admin/`, and the Trojan listener uses port `1443`.
+The HTTP image registry stays on `svr12`, at
+`192.168.2.32:5000/vpn-gateway/vg-*`; moving the server does not move the registry.
+The existing public endpoints also stay the same: the API/admin site is
+`https://vg-api.dev.helptimely.com/`, and Trojan uses
+`vg.dev.helptimely.com:443`. The entry points remain on `svr12`: FRP forwards
+Trojan to `192.168.2.34:1443`, and OpenResty forwards the API to
+`192.168.2.34:8642`.
+
+Before an upgrade or migration, back up `/etc/vpn-gateway/` and the complete
+`/var/lib/vpn-gateway/` state directory. The database holds tunnels, users,
+access rules and subscriptions; `secrets/` and `tls/` retain identities and
+certificate pins; `wanted/` records dial requests; and `tunnels/` holds each
+provider's saved sessions, device identities, EMS registration and browser
+profile. Keep a newer, working destination tunnel's configuration and state
+when merging a source that contains the same tunnel. Stop source supervisors
+and containers at cutover so both hosts do not dial the same account.
+Check that each provider can write its migrated state: the Sangfor image runs
+as UID/GID `10001`, so its `client_data.json` must be writable by that user.
+Saved authentication can be reused while the VPN gateway still accepts it;
+an expired session or a required one-time code still needs a fresh sign-in.
+
 | | Server (the NAS) | Client (laptop, desktop) |
 |---|---|---|
 | binaries | `vpn-gateway-server`, `vgctl` | `vpn-gateway` |

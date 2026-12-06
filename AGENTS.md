@@ -52,8 +52,12 @@ fix(client): the window and the menu bar show the same thing (v1.0 build 0044)
 
 scope 用 `agent` / `client` / `server` / `openconnect` 等，纯版本号变更用 `chore:`。
 
-## 4. 服务端部署：默认使用 svr12
+## 4. 服务端部署：默认使用 svr34
 
-服务端以后默认部署到 SSH 主机 `svr12`（`192.168.2.32`），除非当次明确指定其他主机。
+服务端以后默认部署到 SSH 主机 `svr34`（`192.168.2.34`），除非当次明确指定其他主机。
+镜像仓库仍在 `svr12`（`192.168.2.32:5000`），不要随部署主机改动仓库地址。
 部署时同时核对配置文件和数据库中的隧道镜像地址，使用
 `192.168.2.32:5000/vpn-gateway/vg-*:latest`；已有数据库时，隧道配置以数据库为准。
+迁移或重部署必须备份并保留 `/etc/vpn-gateway/` 和 `/var/lib/vpn-gateway/`，包括数据库、
+`secrets/`、`tls/`、`wanted/` 和 `tunnels/` 内的登录会话、设备身份、EMS 注册与浏览器状态。
+目标已有成功连接的同名隧道时，保留其配置和持久化状态，不能用源主机的旧状态覆盖。
