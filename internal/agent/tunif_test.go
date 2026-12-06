@@ -3,7 +3,7 @@ package agent
 import "testing"
 
 func TestIsTunnelName(t *testing.T) {
-	tunnels := []string{"tun0", "tun1", "ppp0", "utun4", "tap0", "TUN0"}
+	tunnels := []string{"tun0", "tun1", "ppp0", "utun4", "tap0", "TUN0", "fctipseca23ebf"}
 	for _, name := range tunnels {
 		if !isTunnelName(name) {
 			t.Errorf("%q was not recognised as a VPN interface", name)

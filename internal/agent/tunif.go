@@ -7,8 +7,9 @@ import (
 
 // tunnelPrefixes are the interface names a VPN client creates. openconnect
 // and most vendor clients use tun; anything speaking PPP over TLS, such as
-// Fortinet's own protocol, uses ppp.
-var tunnelPrefixes = []string{"tun", "ppp", "utun", "tap"}
+// Fortinet's own protocol, uses ppp. FortiClient's IPsec carries traffic
+// through an XFRM interface it names fctipsec<id>.
+var tunnelPrefixes = []string{"tun", "ppp", "utun", "tap", "fctipsec"}
 
 // TunnelInterfaceUp reports whether a VPN interface exists, is up, and has an
 // address.
