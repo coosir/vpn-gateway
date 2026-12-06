@@ -281,6 +281,13 @@ while kill -0 "$sched" 2>/dev/null; do
 		if [ -z "${VG_FCT_VPN:-}" ] || [ "$name" = "$VG_FCT_VPN" ]; then
 			now="connected $name"
 		fi
+	elif ip -o link show up 2>/dev/null | grep -q ': fctipsec'; then
+		# An IPsec VPN the CLI does not report as connected (an EMS-pushed
+		# SAML one, for one) still shows by its interface: FortiClient adds
+		# fctipsec<id> as it brings the tunnel up, and
+		# removes it when the tunnel goes. Only one IPsec VPN is up at a time.
+		now="connected ${name:-${VG_FCT_VPN:-}}"
+		now=${now% }
 	fi
 	if [ "$now" != "$state" ]; then
 		say "vpn $now"
