@@ -164,6 +164,19 @@ if ! err=$(ip link add vgxfrmprobe type xfrm dev "${dev:-eth0}" if_id 0x7fff 2>&
 else
 	ip link del vgxfrmprobe 2>/dev/null
 fi
+# A full-tunnel VPN adds its default route with metric 0, as on a laptop,
+# where the network's own default route has a metric of 100 or more. The
+# container's has metric 0, so FortiClient's is refused ("File exists"), and
+# FortiClient drops the tunnel. The container's moves aside to metric 100: it
+# still carries everything until the VPN is up, and FortiClient adds its own
+# host route to the FortiGate before taking over the default.
+def=$(ip -4 route show default 2>/dev/null | grep -v ' metric ' | head -1)
+if [ -n "$def" ]; then
+	# shellcheck disable=SC2086 # the route's words are ip's arguments
+	if ip route add $def metric 100 2>/dev/null; then
+		ip route del $def metric 0 2>/dev/null || ip route del $def
+	fi
+fi
 probe=$(mktemp)
 if ! err=$(mount --bind "$probe" /etc/hosts 2>&1); then
 	echo "warning: cannot bind-mount over /etc/hosts ($err): the IPsec VPN will not connect;" \
