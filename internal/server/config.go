@@ -41,7 +41,9 @@ type Config struct {
 
 	// PullPolicy decides when to fetch an image from its registry:
 	// "missing" (default) pulls only what is not here, "always" checks every
-	// time a container is created, "never" refuses rather than reaching out.
+	// time a container is created or started again, "never" refuses rather
+	// than reaching out. A stopped container whose image has a newer build
+	// here is recreated on it when the tunnel starts, under any policy.
 	// "always" falls back to the copy already on the machine when the
 	// registry cannot be reached, so an outage there cannot take a tunnel
 	// down that has an image to run.

@@ -568,6 +568,9 @@ function card(name, cfg, s) {
   if (cfg && cfg.vnc_port > 0) actions.append(h("button", { class: "btn small", title: "在新标签页里打开这条隧道的图形界面", onclick: () => openScreen(name) }, "画面"));
   actions.append(h("button", { class: "btn small", onclick: () => showLogs(name) }, "日志"));
   if (info.editable && cfg) {
+    if (cfg.image && provider !== "direct" && provider !== "trojan") {
+      actions.append(h("button", { class: "btn small", title: "从镜像仓库拉取最新镜像；有新版本时用它重建容器", disabled: !!(s && s.fetching_image), onclick: () => updateImage(name, wanted) }, "更新镜像"));
+    }
     actions.append(h("button", { class: "btn small", onclick: () => openTunnel(cfg) }, "编辑"));
     actions.append(h("button", { class: "btn small danger", onclick: () => removeTunnel(name) }, "删除"));
   }
@@ -599,6 +602,21 @@ function duration(sec) {
 // uses the token this page keeps.
 function openScreen(name) {
   window.open("/admin/vnc/" + encodeURIComponent(name), "vnc-" + name);
+}
+
+// updateImage fetches the newest build of a tunnel's image. A running tunnel
+// is rebuilt on it straight away, which dials again, so that is asked first.
+async function updateImage(name, running) {
+  if (running && !confirm("更新隧道 " + name + " 的镜像？\n有新版本时会重建容器并重新拨号，正在使用它的客户端会短暂断开；需要验证码或图形登录的隧道要重新验证。")) return;
+  toast("正在拉取 " + name + " 的镜像…");
+  try {
+    const r = await api("POST", "/api/v1/admin/tunnels/" + encodeURIComponent(name) + "/image");
+    if (!r.changed) toast(name + "：已经是最新镜像");
+    else if (r.restarting) toast(name + "：已拉取新镜像，正在重建容器");
+    else toast(name + "：已拉取新镜像，下次连接时使用");
+  } catch (e) {
+    toast("更新镜像失败：" + e.message);
+  }
 }
 
 async function act(name, what) {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -205,6 +206,26 @@ func (s *Server) deleteTunnelConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("tunnel deleted from the admin page", "tunnel", name, "by", userOf(r))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// postUpdateImage fetches the newest build of a tunnel's image and has its
+// container replaced when the build changed: straight away if the tunnel is
+// running, which dials it again, or at its next start.
+func (s *Server) postUpdateImage(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if _, exists := s.mgr.Config(name); !exists {
+		writeErr(w, http.StatusNotFound, "no such tunnel")
+		return
+	}
+	// A fetch can take minutes; a closed tab is no reason to abandon it.
+	res, err := s.mgr.UpdateImage(context.WithoutCancel(r.Context()), name)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	s.log.Info("tunnel image updated from the admin page", "tunnel", name, "by", userOf(r),
+		"changed", res.Changed, "restarting", res.Restarting)
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) decodeTunnel(w http.ResponseWriter, r *http.Request) (server.TunnelConfig, bool) {

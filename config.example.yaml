@@ -20,9 +20,14 @@ runtime: auto
 # When to fetch an image from its registry. Images are built elsewhere and
 # pushed, so this machine fetches what it does not have.
 #   missing  only what is not here (the default)
-#   always   check every time a container is created, for a tag that moves;
-#            an unreachable registry falls back to the copy already here
+#   always   check every time a container is created or started again, for
+#            a tag that moves; an unreachable registry falls back to the copy
+#            already here
 #   never    refuse rather than reaching out, for a machine with no registry
+# Whatever the policy, a tunnel that starts again after a newer build of its
+# image arrived here gets a new container on it; a running one keeps its
+# session. The admin page's 「更新镜像」 fetches the newest build on demand
+# and, for a running tunnel, rebuilds its container straight away.
 pull_policy: missing
 
 # Tear every tunnel container down when the server exits. Off by default:

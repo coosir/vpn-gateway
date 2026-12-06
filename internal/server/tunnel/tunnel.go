@@ -107,6 +107,9 @@ type Tunnel struct {
 	wanted atomic.Bool
 	// wake interrupts the supervisor when the wanted state changes.
 	wake chan struct{}
+	// refresh asks the supervisor to replace a running container, because
+	// an administrator fetched a newer build of its image.
+	refresh atomic.Bool
 	// secret authenticates this tunnel's container on both planes.
 	secret string
 	// trojanPassword is what a client sends to select this tunnel. It is
@@ -807,6 +810,15 @@ func (t *Tunnel) supervise(ctx context.Context) {
 			return
 		case pollAskedToStop:
 			continue // the top of the loop takes it down
+		case pollRefresh:
+			// Asked for by an administrator, who was told it dials again;
+			// reconcile makes the new container from the newer build.
+			t.refresh.Store(false)
+			t.log.Info("replacing the container with the newer image", "image", t.cfg.Image)
+			if err := t.engine.Remove(ctx, t.cfg.ContainerName()); err != nil {
+				t.log.Warn("removing the container for the newer image failed", "error", err)
+			}
+			continue
 		}
 		t.log.Warn("container is unresponsive, recreating")
 		if err := t.engine.Remove(ctx, t.cfg.ContainerName()); err != nil {
@@ -1033,6 +1045,29 @@ func (t *Tunnel) reconcile(ctx context.Context) error {
 		st = runtime.Status{}
 	}
 
+	// A container about to be started again is the moment to move it to a
+	// newer build: nothing is dialled in it, so nothing is lost. With
+	// pull_policy always the registry is asked first; with any policy, a
+	// build already fetched here (by the admin page's update, or by hand)
+	// replaces the one the container was made from. A running container is
+	// never touched here -- a server restart adopts its session as it is.
+	fetched := false
+	if st.Exists && !st.Running {
+		if t.pullPolicy == "always" {
+			if err := t.ensureImage(ctx); err != nil {
+				return err
+			}
+			fetched = true
+		}
+		if t.imageChanged(ctx, st) {
+			t.log.Info("a newer build of the image is here, recreating container", "image", t.cfg.Image)
+			if err := t.engine.Remove(ctx, name); err != nil {
+				return err
+			}
+			st = runtime.Status{}
+		}
+	}
+
 	ports := []runtime.PortMap{
 		{HostPort: t.cfg.DataPort, ContainerPort: contract.PortData},
 		{HostPort: t.cfg.ControlPort, ContainerPort: contract.PortControl},
@@ -1045,8 +1080,10 @@ func (t *Tunnel) reconcile(ctx context.Context) error {
 	}
 
 	if !st.Exists {
-		if err := t.ensureImage(ctx); err != nil {
-			return err
+		if !fetched {
+			if err := t.ensureImage(ctx); err != nil {
+				return err
+			}
 		}
 		tunnelDir := filepath.Join(t.stateDir, "tunnels", t.cfg.Name)
 		if err := os.MkdirAll(tunnelDir, 0o777); err != nil {
@@ -1155,6 +1192,86 @@ func (t *Tunnel) ensureImage(ctx context.Context) error {
 	return nil
 }
 
+// imageChanged reports whether the tunnel's image now names a different build
+// from the one the container was created from. Anything it cannot tell is
+// "no": a container is never thrown away on a guess.
+func (t *Tunnel) imageChanged(ctx context.Context, st runtime.Status) bool {
+	if !st.Exists || st.ImageID == "" {
+		return false
+	}
+	id, err := t.engine.ImageID(ctx, t.cfg.Image)
+	if err != nil || id == "" {
+		return false
+	}
+	return !runtime.SameImage(id, st.ImageID)
+}
+
+// ImageUpdate is what UpdateImage did.
+type ImageUpdate struct {
+	// Changed is whether the registry had a build other than the one the
+	// container runs (or, with no container, whether anything was fetched
+	// that differs from what was here).
+	Changed bool `json:"changed"`
+	// Restarting is whether the running container is being replaced now;
+	// otherwise the newer build is used the next time the tunnel starts.
+	Restarting bool `json:"restarting"`
+}
+
+// UpdateImage fetches the newest build of a tunnel's image and, when it
+// differs from the one its container runs, has the container replaced: now
+// if the tunnel is running -- which dials it again -- or at its next start.
+func (m *Manager) UpdateImage(ctx context.Context, name string) (ImageUpdate, error) {
+	t, ok := m.Lookup(name)
+	if !ok {
+		return ImageUpdate{}, fmt.Errorf("no tunnel named %q", name)
+	}
+	return t.updateImage(ctx)
+}
+
+func (t *Tunnel) updateImage(ctx context.Context) (ImageUpdate, error) {
+	if !t.cfg.NeedsContainer() || t.engine == nil {
+		return ImageUpdate{}, fmt.Errorf("tunnel %q runs no container, so it has no image", t.cfg.Name)
+	}
+	if t.pullPolicy == "never" {
+		return ImageUpdate{}, fmt.Errorf("pull_policy is never: this server does not fetch images")
+	}
+	before, err := t.engine.ImageID(ctx, t.cfg.Image)
+	if err != nil {
+		return ImageUpdate{}, err
+	}
+
+	t.log.Info("fetching the image, as asked", "image", t.cfg.Image)
+	t.setFetching(true)
+	err = t.engine.Pull(ctx, t.cfg.Image)
+	t.setFetching(false)
+	if err != nil {
+		return ImageUpdate{}, fmt.Errorf("fetch %s: %w", t.cfg.Image, err)
+	}
+
+	st, err := t.engine.Inspect(ctx, t.cfg.ContainerName())
+	if err != nil {
+		return ImageUpdate{}, err
+	}
+	if !st.Exists {
+		after, _ := t.engine.ImageID(ctx, t.cfg.Image)
+		return ImageUpdate{Changed: !runtime.SameImage(before, after)}, nil
+	}
+	if !t.imageChanged(ctx, st) {
+		t.log.Info("the image is already the newest", "image", t.cfg.Image)
+		return ImageUpdate{}, nil
+	}
+	if st.Running && t.wanted.Load() {
+		t.refresh.Store(true)
+		select {
+		case t.wake <- struct{}{}:
+		default:
+		}
+		return ImageUpdate{Changed: true, Restarting: true}, nil
+	}
+	// Stopped: reconcile swaps it on the next start.
+	return ImageUpdate{Changed: true}, nil
+}
+
 // setFetching records whether the image is being fetched, and says so to
 // whoever is watching.
 func (t *Tunnel) setFetching(on bool) {
@@ -1181,6 +1298,8 @@ const (
 	pollAskedToStop
 	// pollUnhealthy: the container stopped answering and needs recreating.
 	pollUnhealthy
+	// pollRefresh: a newer build of the image is here and was asked for.
+	pollRefresh
 )
 
 // pollUntilUnhealthy refreshes status until something needs doing.
@@ -1201,6 +1320,9 @@ func (t *Tunnel) pollUntilUnhealthy(ctx context.Context) pollOutcome {
 			// for. So the wish is what decides.
 			if !t.wanted.Load() {
 				return pollAskedToStop
+			}
+			if t.refresh.Load() {
+				return pollRefresh
 			}
 			continue
 

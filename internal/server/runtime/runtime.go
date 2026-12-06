@@ -56,6 +56,9 @@ type Status struct {
 	// Image is the image reference the container was created from, used to
 	// detect that the spec drifted from the running container.
 	Image string
+	// ImageID identifies the build the container was created from, which a
+	// tag does not: the same tag points at a newer build after a push.
+	ImageID string
 	// ConfigHash is the value of the vpn-gateway config-hash label recorded
 	// when the container was created.
 	ConfigHash string
@@ -86,4 +89,19 @@ type Engine interface {
 	HasImage(ctx context.Context, image string) (bool, error)
 	// Pull fetches the image from its registry.
 	Pull(ctx context.Context, image string) error
+	// ImageID reports which build the image reference points at on this
+	// machine, "" when it is not here.
+	ImageID(ctx context.Context, image string) (string, error)
+}
+
+// SameImage reports whether two image IDs name the same build. docker
+// writes them with a "sha256:" prefix and podman without.
+func SameImage(a, b string) bool {
+	trim := func(s string) string {
+		if len(s) > 7 && s[:7] == "sha256:" {
+			return s[7:]
+		}
+		return s
+	}
+	return trim(a) == trim(b)
 }

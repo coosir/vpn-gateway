@@ -141,6 +141,7 @@ func (s *Server) Handler() http.Handler {
 	// A tunnel's screen in the browser (Admin only): the ticket is asked for
 	// with the token, and the WebSocket, which cannot send one, presents it.
 	mux.HandleFunc("POST /api/v1/admin/tunnels/{name}/vnc", s.adminAuth(s.postVNCTicket))
+	mux.HandleFunc("POST /api/v1/admin/tunnels/{name}/image", s.adminAuth(s.postUpdateImage))
 	mux.HandleFunc("GET /api/v1/vnc/{ticket}", s.vncSocket)
 
 	// The admin page itself. It is public in the way a login page is: it

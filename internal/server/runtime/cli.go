@@ -107,6 +107,8 @@ func (c *CLI) EnsureNetwork(ctx context.Context, name string) error {
 // inspectResult is the subset of the engine's inspect output we rely on.
 // Both docker and podman emit these fields with the same shape.
 type inspectResult struct {
+	// Image is the ID of the image the container was created from.
+	Image string `json:"Image"`
 	State struct {
 		Running  bool `json:"Running"`
 		ExitCode int  `json:"ExitCode"`
@@ -140,6 +142,7 @@ func (c *CLI) Inspect(ctx context.Context, name string) (Status, error) {
 		Running:    r.State.Running,
 		ExitCode:   r.State.ExitCode,
 		Image:      r.Config.Image,
+		ImageID:    r.Image,
 		ConfigHash: r.Config.Labels[LabelConfigHash],
 	}, nil
 }
@@ -232,6 +235,17 @@ func (c *CLI) HasImage(ctx context.Context, image string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+func (c *CLI) ImageID(ctx context.Context, image string) (string, error) {
+	out, err := c.run(ctx, "image", "inspect", "--format", "{{.Id}}", image)
+	if err != nil {
+		if isNotFound(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 func (c *CLI) Pull(ctx context.Context, image string) error {

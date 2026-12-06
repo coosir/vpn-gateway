@@ -36,6 +36,12 @@ func (f *fakeEngine) Pull(ctx context.Context, image string) error {
 	f.present = true
 	return nil
 }
+func (f *fakeEngine) ImageID(context.Context, string) (string, error) {
+	if !f.present {
+		return "", nil
+	}
+	return "sha256:one", nil
+}
 func (f *fakeEngine) EnsureNetwork(context.Context, string) error { return nil }
 func (f *fakeEngine) Inspect(context.Context, string) (runtime.Status, error) {
 	return runtime.Status{}, nil
