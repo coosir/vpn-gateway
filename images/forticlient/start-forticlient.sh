@@ -9,11 +9,16 @@
 # ("SAML authorization is not currently supported on CLI"), and EMS's own
 # sign-in ends in a fabricagent:// link only the window can take. So the
 # window runs, on a virtual screen, and a person finishes those steps there
-# the way they would on a laptop. Everything after that is FortiClient's own
-# business; this script only watches `forticlient vpn status`.
+# the way they would on a laptop. This script only watches `forticlient vpn
+# status`; when FortiClient does not connect the VPN by itself -- after a
+# restart, or after the FortiGate ends the session -- the agent presses
+# Connect through FortiClient's own loopback service, and the browser goes
+# through the SAML sign-in on the session it still holds.
 #
 # What it prints for the agent, one line each, besides FortiClient's VPN logs:
 #
+#   vg-forticlient: session bus <address> the desktop session's D-Bus, which a
+#                                         connect request has to name
 #   vg-forticlient: desktop ready         the screen is up and can be shown
 #   vg-forticlient: vpn connected <name>  the tunnel is carrying traffic
 #   vg-forticlient: vpn disconnected      it is not, or no longer
@@ -139,6 +144,7 @@ fi
 
 eval "$(dbus-launch --sh-syntax)"
 export DBUS_SESSION_BUS_ADDRESS
+say "session bus $DBUS_SESSION_BUS_ADDRESS"
 # The CLI and the window keep saved credentials in the secret service, and
 # fail without one. Nobody is there to type a keyring password, so it has a
 # fixed one: the keyring only ever holds what this container saved.

@@ -63,10 +63,24 @@ var (
 	// still holds -- before a person is asked to sign in on the screen.
 	signInGrace = 20 * time.Second
 
-	// lostGrace is how long a tunnel that was up may stay down before the
-	// attempt is given up. FortiClient reconnects a dropped tunnel by itself
-	// when it can, and that is worth waiting for.
-	lostGrace = 2 * time.Minute
+	// lostGrace is how long a tunnel that was up may stay down before
+	// FortiClient is restarted. FortiClient reconnects a dropped tunnel by
+	// itself when it can, and the agent asks it to when it does not, so this
+	// leaves room for a SAML sign-in to go through in the browser.
+	lostGrace = 3 * time.Minute
+
+	// reconnectDelay is how long FortiClient gets to bring a dropped tunnel
+	// back by itself before the agent presses Connect. A FortiGate ends a
+	// SAML VPN's session once a day or so, and FortiClient leaves it at that.
+	reconnectDelay = 10 * time.Second
+
+	// autoConnectWait is how long a Connect the agent pressed gets to finish
+	// -- the browser going through the identity provider on the session it
+	// still holds -- before a person is asked to sign in on the screen.
+	autoConnectWait = 90 * time.Second
+
+	// connectTimeout bounds one request to FortiClient's service.
+	connectTimeout = 10 * time.Second
 
 	// watchEvery is how often the sign-in and the lost tunnel are checked.
 	watchEvery = time.Second
@@ -88,6 +102,13 @@ type Provider struct {
 	// in this run, so a tunnel that drops is not met with a second prompt
 	// while FortiClient is still reconnecting it.
 	asked bool
+	// pressed is when the agent last asked FortiClient to connect, in this
+	// run and since the tunnel was last up; zero if it has not.
+	pressed time.Time
+	// vpnName is the VPN last seen connected, or the one configured.
+	vpnName string
+	// sessionBus is the desktop session's D-Bus address, from the script.
+	sessionBus string
 }
 
 func (p *Provider) Capabilities() []string {
@@ -106,7 +127,10 @@ func (p *Provider) Run(ctx context.Context, cfg agent.Config, rep agent.Reporter
 
 	p.connected.Store(false)
 	p.mu.Lock()
-	p.lostAt, p.wasUp, p.asked = time.Time{}, false, false
+	p.lostAt, p.wasUp, p.asked, p.pressed = time.Time{}, false, false, time.Time{}
+	if name := cfg.Str("vpn_name", ""); name != "" {
+		p.vpnName = name
+	}
 	p.mu.Unlock()
 
 	rep.SetNetwork(agent.ApplyNetworkOverrides(cfg, contract.Network{UDP: false, MTU: 1400}))
@@ -152,12 +176,25 @@ func (p *Provider) onLine(line string, rep agent.Reporter) {
 	switch ev {
 	case eventDesktop:
 		rep.Log("FortiClient is on screen at container port %d", p.vncPort)
+	case eventSessionBus:
+		p.mu.Lock()
+		p.sessionBus = name
+		p.mu.Unlock()
 	case eventConnected:
 		p.connected.Store(true)
 		p.mu.Lock()
-		p.wasUp, p.lostAt = true, time.Time{}
+		back := p.wasUp
+		p.wasUp, p.lostAt, p.pressed, p.asked = true, time.Time{}, time.Time{}, false
+		if name != "" {
+			p.vpnName = name
+		}
 		p.mu.Unlock()
 		rep.SetChallenge(nil)
+		if back {
+			// Up again within the same run: the runner reported up once,
+			// when the run began, and will not again.
+			rep.SetState(contract.StateUp, nil)
+		}
 		if name != "" {
 			rep.Log("FortiClient connected %s", name)
 		} else {
@@ -166,15 +203,28 @@ func (p *Provider) onLine(line string, rep agent.Reporter) {
 	case eventDisconnected:
 		p.connected.Store(false)
 		p.mu.Lock()
-		if p.wasUp && p.lostAt.IsZero() {
+		lost := p.wasUp && p.lostAt.IsZero()
+		if lost {
 			p.lostAt = time.Now()
 		}
 		p.mu.Unlock()
+		if lost {
+			// Said at once: the tunnel carries nothing from here on, and the
+			// admin page must not go on calling it up while FortiClient
+			// reconnects or the agent waits to restart it.
+			rep.SetState(contract.StateConnecting, nil)
+			rep.Log("FortiClient's VPN went down; reconnecting")
+		}
 	}
 }
 
-// watch asks for a sign-in when FortiClient has not connected by itself, and
-// ends the run when a tunnel that was up has stayed down.
+// watch gets FortiClient connected without a person where it can. A tunnel
+// FortiClient has not connected by itself -- on a fresh start, or after the
+// FortiGate ended its session -- is connected the way the window's button
+// does it, and a SAML sign-in the browser still holds a session for goes
+// through on its own. Only when that does not bring it up is a person asked
+// to sign in on the screen. A tunnel that was up and stays down ends the run,
+// so FortiClient starts over.
 func (p *Provider) watch(ctx context.Context, rep agent.Reporter) {
 	started := time.Now()
 	t := time.NewTicker(watchEvery)
@@ -185,23 +235,79 @@ func (p *Provider) watch(ctx context.Context, rep agent.Reporter) {
 			return
 		case <-t.C:
 		}
+		now := time.Now()
 		p.mu.Lock()
-		ask := !p.asked && !p.wasUp && !p.connected.Load() && time.Since(started) >= signInGrace
-		if ask {
-			p.asked = true
+		up := p.connected.Load()
+		lostFor := time.Duration(0)
+		if !p.lostAt.IsZero() {
+			lostFor = now.Sub(p.lostAt)
 		}
-		lost := !p.lostAt.IsZero() && time.Since(p.lostAt) > lostGrace
+		var press, ask bool
+		switch {
+		case up:
+		case p.wasUp:
+			press = p.pressed.IsZero() && lostFor >= reconnectDelay
+		case p.asked:
+		case now.Sub(started) < signInGrace:
+		case p.pressed.IsZero():
+			press = true
+		default:
+			ask = now.Sub(p.pressed) >= autoConnectWait
+		}
+		if press {
+			p.pressed = now
+		}
+		name, bus := p.vpnName, p.sessionBus
 		p.mu.Unlock()
 
-		if ask {
-			rep.SetState(contract.StateAuthRequired, nil)
-			rep.SetChallenge(signInChallenge(p.vncPort, time.Now()))
+		if press {
+			if err := p.pressConnect(ctx, name, bus, rep); err != nil {
+				rep.Log("could not ask FortiClient to connect: %v", err)
+				// Nothing is on its way, so a person is asked now rather
+				// than after the wait for a connect that was never sent.
+				ask = !p.wasUpNow()
+			}
 		}
-		if lost {
+		if ask {
+			p.mu.Lock()
+			p.asked = true
+			p.mu.Unlock()
+			rep.SetState(contract.StateAuthRequired, nil)
+			rep.SetChallenge(signInChallenge(p.vncPort, now))
+		}
+		if lostFor > lostGrace {
 			p.runner.Fail(fmt.Errorf("the FortiClient VPN has been down for %s", lostGrace))
 			return
 		}
 	}
+}
+
+func (p *Provider) wasUpNow() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.wasUp
+}
+
+// pressConnect asks FortiClient to connect name, or the VPN it would pick
+// when there is no name.
+func (p *Provider) pressConnect(ctx context.Context, name, sessionBus string, rep agent.Reporter) error {
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	api, err := newFCTAPI()
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		list, err := api.vpns(ctx)
+		if err != nil {
+			return fmt.Errorf("list FortiClient's VPNs: %w", err)
+		}
+		if name, err = pickVPN(list); err != nil {
+			return err
+		}
+	}
+	rep.Log("asking FortiClient to connect %s", name)
+	return api.connect(ctx, name, sessionBus)
 }
 
 // signInChallenge asks a person to finish on FortiClient's screen whatever it
@@ -225,12 +331,14 @@ const (
 	eventDesktop
 	eventConnected
 	eventDisconnected
+	eventSessionBus
 )
 
 const marker = "vg-forticlient: "
 
 // parseLine recognises the start script's own lines. For a connected VPN it
-// also returns the VPN's name, which may be empty.
+// also returns the VPN's name, which may be empty; for the session bus, its
+// address.
 func parseLine(line string) (event, string) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(line), marker)
 	if !ok {
@@ -241,6 +349,8 @@ func parseLine(line string) (event, string) {
 		return eventDesktop, ""
 	case rest == "vpn disconnected":
 		return eventDisconnected, ""
+	case strings.HasPrefix(rest, "session bus "):
+		return eventSessionBus, strings.TrimSpace(strings.TrimPrefix(rest, "session bus "))
 	case rest == "vpn connected":
 		return eventConnected, ""
 	case strings.HasPrefix(rest, "vpn connected "):

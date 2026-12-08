@@ -1031,3 +1031,37 @@ func TestRunStopsTheChildWithItsStopSignal(t *testing.T) {
 		t.Errorf("the child was stopped with %s, want HUP", s)
 	}
 }
+
+// TestARunEndsWhenTheChildLeavesHelpersBehind: a start script that runs its
+// helpers in the background -- a virtual screen piped through sed, a log
+// tail -- hands each of them its standard output. Once the script itself had
+// exited, the runner still waited for every holder of that pipe to close it,
+// and the helpers never did: Run never returned, the supervisor never heard
+// the tunnel was gone, and the admin page went on calling it up.
+func TestARunEndsWhenTheChildLeavesHelpersBehind(t *testing.T) {
+	want := errors.New("the gateway brought the tunnel down")
+	r := &Runner{
+		Path: "/bin/sh",
+		Args: []string{"-c", "(sleep 300 | cat) &\nsleep 300 &\n" +
+			"trap 'exit 0' TERM\necho vpn lost\nwhile :; do sleep 0.1; done\n"},
+		DirectDial: true,
+		ReadyWhen:  func() bool { return true },
+	}
+	r.OnLine = func(line string, _ Reporter) {
+		if line == "vpn lost" {
+			go func() { time.Sleep(300 * time.Millisecond); r.Fail(want) }()
+		}
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- r.Run(context.Background(), &countingReporter{}) }()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, want) {
+			t.Fatalf("Run returned %v, want %v", err, want)
+		}
+	case <-time.After(stopGrace + 10*time.Second):
+		t.Fatal("Run did not return: the child's background helpers held its output open")
+	}
+}

@@ -149,6 +149,10 @@ const DefaultReadyTimeout = 90 * time.Second
 // it is ended outright.
 const stopGrace = 5 * time.Second
 
+// outputDrain is how long output the child left behind is read after it has
+// exited, before it is closed regardless.
+const outputDrain = 2 * time.Second
+
 // stopChild asks the child to stop and makes sure it goes.
 //
 // os/exec arranges this itself when the context is cancelled, through Cancel
@@ -246,13 +250,29 @@ func (r *Runner) Run(ctx context.Context, rep Reporter) error {
 	cmd.Cancel = func() error { return cmd.Process.Signal(stopSig) }
 	cmd.WaitDelay = stopGrace
 
-	stdout, err := cmd.StdoutPipe()
+	// The child's output goes through pipes of our own rather than
+	// StdoutPipe's. A start script that runs helpers in the background -- a
+	// virtual screen piped through sed, a log tail -- hands each of them the
+	// same output, and with StdoutPipe the run could only end once every one
+	// of them had closed it. They never did: the script was long gone, Run
+	// never returned, and the tunnel was reported up for good. With our own
+	// pipes, the child's exit is known the moment it happens, and what it
+	// left behind is ended with it.
+	ownGroup(cmd)
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		return fmt.Errorf("stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
+		stdout.Close()
+		stdoutW.Close()
 		return fmt.Errorf("stderr pipe: %w", err)
+	}
+	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+	closeOutput := func() {
+		stdout.Close()
+		stderr.Close()
 	}
 	// Interactive clients ask for verification codes on standard input, so
 	// the pipe is opened whether or not this provider declares prompts.
@@ -268,8 +288,14 @@ func (r *Runner) Run(ctx context.Context, rep Reporter) error {
 	r.fatal = fatal
 	r.mu.Unlock()
 
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	// The child has its own copies of the write ends; ours would keep the
+	// readers from ever seeing the end of its output.
+	stdoutW.Close()
+	stderrW.Close()
+	if err != nil {
 		stdin.Close()
+		closeOutput()
 		// A missing binary is a broken image, not a transient fault.
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
 			return Permanent(fmt.Errorf("start %s: %w", r.Path, err))
@@ -288,6 +314,9 @@ func (r *Runner) Run(ctx context.Context, rep Reporter) error {
 	for _, line := range r.StdinPrelude {
 		if _, err := io.WriteString(stdin, line+"\n"); err != nil {
 			stopChild(cmd.Process, stopSig, nil)
+			_ = cmd.Wait()
+			endGroup(cmd.Process.Pid)
+			closeOutput()
 			return fmt.Errorf("send the opening input to %s: %w", r.Path, err)
 		}
 	}
@@ -303,8 +332,20 @@ func (r *Runner) Run(ctx context.Context, rep Reporter) error {
 	// symptom is a tunnel wedged in "connecting" that never retries.
 	exit := &childExit{done: make(chan struct{})}
 	go func() {
-		scanWG.Wait()
 		exit.err = cmd.Wait()
+		// Anything the child left running goes with it, which lets go of
+		// its output. Whatever escaped the group still gets a moment to say
+		// its last lines before the output is closed under it.
+		endGroup(cmd.Process.Pid)
+		drained := make(chan struct{})
+		go func() { scanWG.Wait(); close(drained) }()
+		select {
+		case <-drained:
+		case <-time.After(outputDrain):
+			closeOutput()
+			<-drained
+		}
+		closeOutput()
 		close(exit.done)
 	}()
 
