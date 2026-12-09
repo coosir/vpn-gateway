@@ -8,8 +8,9 @@
 // has to be asked for in the interface: it opens on a setup screen, takes the
 // bundle the server produced, and connects when told to.
 //
-// It needs the platform's webview libraries, so it is behind a build tag: a
-// headless server must still build everything else.
+// It is drawn with nsgo and shows the client's web interface in a web view.
+// It is behind a build tag so that a headless server, which needs none of
+// that, builds everything else without it.
 //
 //	go build -tags desktop ./cmd/vpn-gateway-desktop
 package main

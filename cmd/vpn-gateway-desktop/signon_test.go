@@ -59,30 +59,3 @@ func TestTheAnswerGoesBackAsANavigation(t *testing.T) {
 		t.Errorf("the value is not escaped into the address:\n%s", js)
 	}
 }
-
-// The window starts on a page of this application's own, because on Windows
-// the injected script is only installed for a window that starts from HTML.
-// That page exists only to leave, and a sign-on address is a query string
-// full of things that end an attribute.
-func TestTheBootstrapPageEscapesTheSignOnAddress(t *testing.T) {
-	target := `https://vpn.example/+CSCOE+/saml/sp/login?ctx=1&a="><script>x</script>`
-	page := bootstrapHTML("tunnel — sign in", target)
-
-	if strings.Contains(page, "<script>x</script>") {
-		t.Errorf("the address was written into the page unescaped:\n%s", page)
-	}
-	if !strings.Contains(page, `content="0;url=https://vpn.example/+CSCOE+/saml/sp/login?ctx=1&amp;a=`) {
-		t.Errorf("the redirect does not carry the address:\n%s", page)
-	}
-	// The scripted redirect is a JavaScript literal inside a <script> block,
-	// so the one sequence that must not survive it is a closing script tag.
-	// Encoding as JSON escapes those to \u003c and \u003e, which is what
-	// stops an address ending the element it is written into.
-	if strings.Contains(page, `location.replace("https://vpn.example`) &&
-		strings.Contains(page, `x</script>");`) {
-		t.Errorf("the scripted redirect can be ended by the address:\n%s", page)
-	}
-	if !strings.Contains(page, `location.replace("https://vpn.example/+CSCOE+/saml/sp/login?ctx=1\u0026a=`) {
-		t.Errorf("the scripted redirect does not carry the address:\n%s", page)
-	}
-}

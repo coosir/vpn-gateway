@@ -59,25 +59,32 @@ dist:
 		$(GO) build -tags "$(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/vpn-gateway ./cmd/vpn-gateway
 	@echo "built for $(DIST_OS)/$(DIST_ARCH) in $(DIST)"
 
-# The minimum macOS the desktop shell is built for. Go defaults the link step
-# to 10.13, older than the framework's Objective-C, which makes the linker warn
-# on every object file; naming it on both sides settles that. 12.0 because
-# sing-box's TLS verification calls SecTrustCopyCertificateChain, which macOS
-# 11 does not have.
+# The minimum macOS the desktop shell is built for. 12.0 because sing-box's TLS
+# verification calls SecTrustCopyCertificateChain, which macOS 11 does not
+# have.
 MACOS_MIN ?= 12.0
 DESKTOP_ENV := MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) \
 	CGO_CFLAGS=-mmacosx-version-min=$(MACOS_MIN) \
 	CGO_LDFLAGS=-mmacosx-version-min=$(MACOS_MIN)
 
-# The tray and window. On macOS and Linux this needs the platform's webview
-# libraries and cannot be cross-compiled: build it on the machine that will
-# run it. On Windows the bindings are pure Go, so GOOS=windows works from
-# anywhere. It is behind a build tag so a headless server still builds
+# The desktop shell is drawn with nsgo, which `nsgo build` would normally
+# give its identity from an nsgo.yaml. The ordinary go build used here passes
+# the same thing to the linker instead. The ID is what one-instance-per-user
+# is keyed on, so it does not change between versions; release marks this as
+# a shipped build rather than a development one.
+NSGO        := github.com/nsgo-dev/nsgo/core
+NSGO_FLAGS  := -X $(NSGO).appID=org.vpn-gateway.desktop -X $(NSGO).appName=vpn-gateway \
+	-X $(NSGO).appVersion=$(shell sed -n 's/^\s*Version = "\(.*\)"/\1/p' internal/version/version.go) \
+	-X $(NSGO).appBuild=$(shell sed -n 's/^\s*Build = "\(.*\)"/\1/p' internal/version/version.go) \
+	-X $(NSGO).appRelease=1
+
+# The tray and window. nsgo draws natively and loads the platform's libraries
+# at run time (WebView2 on Windows, AppKit on macOS, GTK 4 and WebKitGTK on
+# Linux), so nothing has to be installed to build it, and GOOS=windows works
+# from anywhere. It is behind a build tag so a headless server still builds
 # everything else.
-#
-#   Linux also needs: libgtk-3-dev libwebkit2gtk-4.1-dev
 desktop:
-	$(DESKTOP_ENV) $(GO) build -tags "desktop $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" \
+	$(DESKTOP_ENV) $(GO) build -tags "desktop $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS)" \
 		-o $(BIN)/vpn-gateway-desktop ./cmd/vpn-gateway-desktop
 
 # A macOS application bundle, so the shell can be launched from Finder and
@@ -128,7 +135,7 @@ windows:
 	trap 'rm -f $(PACKED)' EXIT; \
 	gzip -9 -c dist/windows-amd64/vpn-gateway.exe > $(PACKED); \
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-		$(GO) build -tags "desktop packed with_gvisor $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS) -H=windowsgui" \
+		$(GO) build -tags "desktop packed with_gvisor $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS) -H=windowsgui" \
 		-o dist/windows-amd64/vpn-gateway-desktop.exe ./cmd/vpn-gateway-desktop
 	@echo "built dist/windows-amd64/vpn-gateway-desktop.exe (carries vpn-gateway.exe) and vpn-gateway.exe"
 

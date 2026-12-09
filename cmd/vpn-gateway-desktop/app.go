@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,8 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/nsgo-dev/nsgo"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 	"github.com/vpn-gateway/vpn-gateway/internal/client/helper"
@@ -47,66 +49,67 @@ const (
 )
 
 // run builds the application and blocks until it quits.
+//
+// Everything that claims something on the machine -- a port, the link file,
+// the session -- happens inside the app's function, which nsgo only runs in
+// the first instance. A second launch (somebody double-clicking again because
+// the first had not shown a window yet) is handed to the running process
+// before it gets that far, so it can no longer write this application's link
+// over the first one's on its way out.
 func run(configPath, lang string) error {
 	t := translator(lang)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
-	// The application, and with it the single-instance check, comes before
-	// anything else. A second launch -- somebody double-clicking again
-	// because the first had not shown a window yet -- used to get as far as
-	// opening a port and writing this application's link file over the first
-	// one's before it found out it was not wanted, leaving the link pointing
-	// at a process that had already exited.
-	var (
-		sv           *supervisor
-		session      *client.Session
-		stopWatching = func() {}
-		appLink      string
-	)
-	app := application.New(application.Options{
-		Name:        t("title"),
-		Description: t("description"),
-		Icon:        appIcon(256),
-		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "com.vpn-gateway.desktop",
-			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				if sv != nil && sv.window != nil {
-					showWindow(sv.window)
-				}
-			},
-		},
-		Mac: application.MacOptions{
-			// A menu bar tool: no Dock icon, and closing the window leaves it
-			// running rather than quitting.
-			ActivationPolicy: application.ActivationPolicyAccessory,
-			ApplicationShouldTerminateAfterLastWindowClosed: false,
-		},
-		LogLevel: slog.LevelWarn,
-		OnShutdown: func() {
-			stopWatching()
-			if appLink != "" {
-				os.Remove(appLink)
-			}
-			// Disconnecting tears down the interface and the routes pointing
-			// at it; leaving them behind would take the machine offline.
-			if session != nil {
-				session.Close()
-			}
-		},
-	})
+	var sh shell
+	// A menu bar tool: no Dock icon until a window shows.
+	nsgo.Run(func(app *core.Scope) { sh.start(app, configPath, t, log) }, nsgo.HideDock())
 
-	session = client.NewSession(configPath, log)
+	// nsgo.Run returns once the app has ended, which is the time to let go of
+	// the machine. Quit handlers inside the app get a fifth of a second, and
+	// taking a TUN interface and its routes down can take longer than that;
+	// leaving them behind would take the machine offline.
+	sh.stop()
+	return sh.err
+}
+
+// shell is the application around the client: the window, the tray and what
+// has to be undone when it quits.
+type shell struct {
+	err error
+
+	cancelWatch context.CancelFunc
+	appLink     string
+	session     *client.Session
+	signOn      *signOnWatcher
+}
+
+// start runs once, on nsgo's graph goroutine, in the first instance.
+func (sh *shell) start(app *core.Scope, configPath string, t func(string, ...any) string, log *slog.Logger) {
+	// Closing the window hides it; only Quit in the tray ends the
+	// application, because the session keeps running underneath.
+	desktop.SetShutdownMode(app, desktop.ShutdownOnExplicit)
+
+	fail := func(err error) {
+		sh.err = err
+		app.Quit()
+	}
+
+	session := client.NewSession(configPath, log)
+	sh.session = session
 
 	// The interface listens on a port of its own choosing, so two copies of
 	// this and a headless client can coexist rather than one refusing to
 	// start because another holds a fixed port.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return fmt.Errorf("could not open a local port for the interface: %w", err)
+		fail(fmt.Errorf("could not open a local port for the interface: %w", err))
+		return
 	}
 	token, err := ui.NewToken()
 	if err != nil {
-		return err
+		listener.Close()
+		fail(err)
+		return
 	}
 
 	server := ui.New(session, configPath, token, log)
@@ -126,13 +129,13 @@ func run(configPath, lang string) error {
 	// binding to the first one, because each connection carries a session
 	// token of its own and the previous one is revoked as it goes.
 	watchCtx, cancelWatch := context.WithCancel(context.Background())
-	stopWatching = cancelWatch
-	defer cancelWatch()
+	sh.cancelWatch = cancelWatch
 	go client.FollowChallenges(watchCtx, session.CurrentAPI, server.Prompter())
 
 	link := fmt.Sprintf("http://%s/?token=%s", listener.Addr().String(), token)
 	if err := ui.ServeOn(listener, server.Handler(), log); err != nil {
-		return err
+		fail(err)
+		return
 	}
 	// Printed for anyone who started this from a terminal, or who would
 	// rather use a browser than the window. Nobody sees it when it is opened
@@ -143,28 +146,10 @@ func run(configPath, lang string) error {
 	// service cannot install over its own executable or stop itself while
 	// serving the page that asked it to, and this is the process that
 	// outlives both, so its interface is where that work is sent.
-	appLink = ui.AppLinkPath(configPath)
-	if err := ui.WriteLink(appLink, listener.Addr().String(), token, ""); err != nil {
-		log.Warn("could not record this application's interface link", "path", appLink, "error", err)
+	sh.appLink = ui.AppLinkPath(configPath)
+	if err := ui.WriteLink(sh.appLink, listener.Addr().String(), token, ""); err != nil {
+		log.Warn("could not record this application's interface link", "path", sh.appLink, "error", err)
 	}
-	// A link left behind by an application that has quit points at nothing,
-	// which is the error page this exists to prevent.
-	defer os.Remove(appLink)
-
-	app.SetIcon(appIcon(256))
-
-	// Which engine is in charge is decided here, not chosen: the background
-	// service either exists or it does not, and it can be installed or removed
-	// from somewhere this application never hears about.
-	sv = &supervisor{
-		wake:       make(chan struct{}, 1),
-		configPath: absPath(configPath),
-		session:    session,
-		local:      &localEngine{session: session, srv: server, link: link},
-		srv:        server,
-		log:        log,
-	}
-	sv.current = sv.local
 
 	// The window opens on this application's own interface, which is ready
 	// now. Whether a background service is running is found out after it is
@@ -172,72 +157,164 @@ func run(configPath, lang string) error {
 	// enough on a first run -- with the executables still being scanned --
 	// that nothing appeared, and people launched it again thinking it had
 	// failed. If a service is in charge the window moves to it a moment later.
-	initialURL := link
+	//
+	// The address is a signal: the web view loads again when it changes,
+	// which is how the supervisor moves the window between engines.
+	address := core.NewSignal(app, link)
 
-	sv.pointed, sv.want = initialURL, initialURL
+	// Which engine is in charge is decided here, not chosen: the background
+	// service either exists or it does not, and it can be installed or removed
+	// from somewhere this application never hears about.
+	sv := &supervisor{
+		wake:       make(chan struct{}, 1),
+		configPath: absPath(configPath),
+		session:    session,
+		local:      &localEngine{session: session, srv: server, link: link},
+		srv:        server,
+		log:        log,
+		navigate:   func(url string) { app.Post(func() { address.Set(url) }) },
+	}
+	sv.current = sv.local
+	sv.pointed, sv.want = link, link
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      "console",
-		Title:     t("title"),
-		URL:       initialURL,
-		Width:     windowWidth,
-		Height:    windowHeight,
-		MinWidth:  windowMinW,
-		MinHeight: windowMinH,
-		Hidden:    true,
+	window := desktop.OpenWindow(app, desktop.WindowOptions{
+		Key:    "console",
+		Title:  t("title"),
+		Width:  windowWidth,
+		Height: windowHeight,
+		Constraints: desktop.WindowConstraints{
+			MinWidth:  windowMinW,
+			MinHeight: windowMinH,
+		},
+	}, func(cx *core.Scope) core.Node {
+		return core.WebView{
+			Style:      core.Style{FlexGrow: 1},
+			SourceFunc: func() core.WebSource { return core.WebSrc(address.Get()) },
+			// A link the interface opens in a new window -- a gateway's own
+			// login page, offered for a challenge -- belongs in the browser,
+			// where somebody's saved passwords and sessions are.
+			OnOpenWindow: func(r core.WebWindowRequest) { openOutside(cx, r.URL) },
+		}
 	})
-	sv.window = window
+	show := func() { showWindow(app, window) }
 
-	// On close, hide to system tray instead of destroying the window so the
+	// On close, hide to the tray instead of destroying the window so the
 	// session keeps running and can be reopened from the tray.
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		e.Cancel()
+	window.OnClosing(app, func(c *desktop.WindowClosing) {
+		c.Cancel()
 		window.Hide()
-		hideDockIcon()
+		desktop.SetDockVisible(app, false)
+	})
+	// A second launch, or a click on the Dock icon, is somebody looking for
+	// the window.
+	desktop.OnReopen(app, show)
+
+	// The tray asks for its menu as it opens, so the menu always reads the
+	// newest frame. There is no menu to rebuild and re-attach behind the
+	// tray's back, which is how a Windows tray once went on offering to
+	// connect a client that was already connected.
+	tm := &trayMenu{t: t}
+	tm.shown = frameOf(snapshot{Phase: client.PhaseSetup}, t)
+	icon, template := trayIcon(client.PhaseSetup, false)
+	tray := desktop.NewTray(app, desktop.TrayOptions{
+		Icon:     icon,
+		Template: template,
+		Tooltip:  t("tip.setup"),
+		OnClick:  show,
+		Menu: func() []desktop.MenuItem {
+			return tm.items(
+				// Toggling waits until the change has happened, so it runs off
+				// the graph goroutine: the window has to keep drawing meanwhile.
+				func() { go sv.toggle() },
+				show,
+				func() { app.Quit() },
+			)
+		},
 	})
 
-	tray := app.SystemTray.New()
-	setTrayIcon(tray, client.PhaseSetup, false)
-	tray.SetTooltip(t("tip.setup"))
-
-	menu := application.NewMenu()
-	title := menu.Add(t("title") + " — " + version.Full())
-	title.SetEnabled(false)
-	menu.AddSeparator()
-
-	status := menu.Add(t("status.setup"))
-	status.SetEnabled(false)
-
-	menu.AddSeparator()
-	connect := menu.Add(t("connect"))
-	connect.OnClick(func(*application.Context) { sv.toggle() })
-	menu.Add(t("open")).OnClick(func(*application.Context) { showWindow(window) })
-	menu.Add(t("quit")).OnClick(func(*application.Context) { app.Quit() })
-
-	tray.SetMenu(menu)
-	tray.OnClick(func() { showWindow(window) })
-
-	// Anything that touches the tray is dispatched to the main thread, and
-	// that dispatch does not exist until the application is running. Starting
-	// the refresh from here keeps the first update from racing it.
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		showWindow(window)
-		// A service installed on an earlier run is already in charge, so the
-		// window moves to its interface as soon as that is confirmed.
-		go func() {
-			_ = sv.engine()
-			sv.settle()
-		}()
-		go refresh(sv, t, tray, status, connect, menu)
-		// A gateway that signs people in through an identity provider asks
-		// for something no page served from loopback can produce, so this
-		// application shows that one in a window of its own. It follows
-		// whichever engine is in charge, because the question belongs to the
-		// client that is connected, not to this process.
-		go newSignOnWatcher(app, sv, t, log).watch(watchCtx)
+	// A service installed on an earlier run is already in charge, so the
+	// window moves to its interface as soon as that is confirmed.
+	go func() {
+		_ = sv.engine()
+		sv.settle()
+	}()
+	go refresh(sv, t, func(next frame) {
+		app.Post(func() {
+			tm.set(next)
+			icon, template := trayIcon(next.phase, next.Healthy)
+			tray.SetIcon(icon, template)
+			tray.SetTooltip(next.Tooltip)
+		})
 	})
 
-	return app.Run()
+	// A gateway that signs people in through an identity provider asks for
+	// something no page served from loopback can produce, so this application
+	// shows that one in a window of its own. It follows whichever engine is in
+	// charge, because the question belongs to the client that is connected,
+	// not to this process.
+	sh.signOn = newSignOnWatcher(app, sv, t, log)
+	go sh.signOn.watch(watchCtx)
+}
+
+// stop lets go of everything start claimed, after the app has ended.
+func (sh *shell) stop() {
+	if sh.cancelWatch != nil {
+		sh.cancelWatch()
+	}
+	if sh.signOn != nil {
+		sh.signOn.closeAll()
+	}
+	// A link left behind by an application that has quit points at nothing,
+	// which is the error page this exists to prevent.
+	if sh.appLink != "" {
+		os.Remove(sh.appLink)
+	}
+	// Disconnecting tears down the interface and the routes pointing at it;
+	// leaving them behind would take the machine offline.
+	if sh.session != nil {
+		sh.session.Close()
+	}
+}
+
+// trayMenu is what the tray's menu shows. It is written from the refresh loop
+// and read as the menu opens, both on the graph goroutine; the lock is for
+// anything that reads it from elsewhere.
+type trayMenu struct {
+	t     func(string, ...any) string
+	mu    sync.Mutex
+	shown frame
+}
+
+func (m *trayMenu) set(f frame) {
+	m.mu.Lock()
+	m.shown = f
+	m.mu.Unlock()
+}
+
+func (m *trayMenu) items(toggle, open, quit func()) []desktop.MenuItem {
+	m.mu.Lock()
+	f := m.shown
+	m.mu.Unlock()
+	return []desktop.MenuItem{
+		{Label: m.t("title") + " — " + version.Full(), Disabled: true},
+		{Separator: true},
+		{Label: f.Status, Disabled: true},
+		{Separator: true},
+		{Label: f.Action, Disabled: !f.CanToggle, OnSelect: toggle},
+		{Label: m.t("open"), OnSelect: open},
+		{Label: m.t("quit"), OnSelect: quit},
+	}
+}
+
+// openOutside sends a web address to the system's browser. Only web
+// addresses: a page in the window does not get to launch whatever handles
+// some other scheme on this machine.
+func openOutside(cx *core.Scope, raw string) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return
+	}
+	cx.OpenURL(u.String(), nil)
 }
 
 // supervisor decides which engine is in charge and tells the window when that
@@ -252,10 +329,9 @@ type supervisor struct {
 	srv *ui.Server
 	log *slog.Logger
 
-	// window is where the interface is displayed. Before the window of an
-	// application is running this only changes the address it will open at,
-	// which is the same answer arriving earlier.
-	window *application.WebviewWindow
+	// navigate sends the window to an address. It may be called from any
+	// goroutine; the move itself happens on nsgo's.
+	navigate func(url string)
 
 	// wake asks the menu bar to look again now rather than at the next tick.
 	// Something this application did itself is the one change it does not
@@ -437,7 +513,7 @@ func (sv *supervisor) settle() {
 	sv.mu.Lock()
 	sv.pointed = want
 	sv.mu.Unlock()
-	sv.window.SetURL(want)
+	sv.navigate(want)
 }
 
 // recheck makes the next call look for the service again. It is what an
@@ -479,32 +555,20 @@ func absPath(p string) string {
 	return p
 }
 
-// setTrayIcon gives the tray the one icon it will show.
-//
-// Never both kinds. macOS keeps the template flag once anything has set it, so
-// a tray told about a colour icon after a template one goes on drawing every
-// icon it is given as a stencil -- which is how a connected client kept the
-// same outline as a stopped one.
-func setTrayIcon(tray *application.SystemTray, phase client.Phase, healthy bool) {
-	icon, template := trayIcon(phase, healthy)
-	if template {
-		tray.SetTemplateIcon(icon)
-		return
-	}
-	tray.SetIcon(icon)
-}
-
-func showWindow(w *application.WebviewWindow) {
-	showDockIcon()
+// showWindow brings the window forward, with the Dock icon that a window on
+// macOS needs in order to be switched to.
+func showWindow(app *core.Scope, w *desktop.Window) {
+	desktop.SetDockVisible(app, true)
 	w.Show()
 	w.Focus()
 }
 
-func refresh(sv *supervisor, t func(string, ...any) string,
-	tray *application.SystemTray, status, connect *application.MenuItem,
-	menu *application.Menu) {
-
+// refresh keeps the tray current. It runs on a goroutine of its own because
+// looking at the engine can mean asking the service manager; what it finds is
+// handed to apply, which takes it to the graph goroutine.
+func refresh(sv *supervisor, t func(string, ...any) string, apply func(frame)) {
 	var shown frame
+	first := true
 	for {
 		snap := sv.engine().Snapshot()
 		if snap.Unreachable {
@@ -512,14 +576,12 @@ func refresh(sv *supervisor, t func(string, ...any) string,
 		}
 		sv.settle()
 
-		if next := frameOf(snap, t); next != shown {
+		// Only a change goes to the tray. Rewriting a menu somebody is
+		// reading is how a menu closes itself under their cursor.
+		if next := frameOf(snap, t); first || next != shown {
+			first = false
 			shown = next
-			status.SetLabel(next.Status)
-			connect.SetLabel(next.Action)
-			connect.SetEnabled(next.CanToggle)
-			setTrayIcon(tray, next.phase, next.Healthy)
-			tray.SetTooltip(next.Tooltip)
-			attachMenu(tray, menu)
+			apply(next)
 		}
 
 		select {
@@ -527,21 +589,6 @@ func refresh(sv *supervisor, t func(string, ...any) string,
 		case <-time.After(pollInterval):
 		}
 	}
-}
-
-// attachMenu makes the tray show the labels its menu items now carry.
-//
-// Setting them on the items is not enough. The tray holds a menu of its own,
-// built when the menu was attached to it, and rebuilding the menu builds a
-// different one that the tray never looks at -- so on Windows a connected
-// client went on saying it was not connected and offering to connect, for as
-// long as it ran. Attaching the menu again is what rewrites what the tray
-// shows, on every platform.
-//
-// It is done only when something has actually changed. Rebuilding a menu
-// somebody is reading is how a menu closes itself under their cursor.
-func attachMenu(tray *application.SystemTray, menu *application.Menu) {
-	tray.SetMenu(menu)
 }
 
 // frame is everything the tray shows at one moment. It is compared with what

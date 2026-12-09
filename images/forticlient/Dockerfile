@@ -46,7 +46,7 @@ ARG FORTICLIENT_SERIES=7.4
 ARG FORTICLIENT_VERSION=7.4.9.1939
 ARG FORTICLIENT_SHA256=d871eefd5d2d9de825559ec1762bee4a967e32fe39b8529b0897f1bb1cd7d7ea
 
-FROM golang:1.26-alpine AS agent
+FROM golang:1.27-alpine AS agent
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

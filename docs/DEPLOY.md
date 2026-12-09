@@ -428,9 +428,9 @@ Then open it and follow the setup screen: it asks for the bundle from step 5
 and connects when told to. It takes no arguments and needs no configuration
 file prepared for it — it writes its own, in your user directory.
 
-On macOS and Linux it needs the platform's webview libraries to build
-(`libgtk-3-dev` and `libwebkit2gtk-4.1-dev` on Debian); on Windows the
-bindings are pure Go and it cross-compiles.
+It builds anywhere with Go 1.27.4 or later and cross-compiles. On Linux it
+needs GTK 4 and WebKitGTK to run (`libgtk-4-1` and `libwebkitgtk-6.0-4` on
+Debian), which it loads at start rather than links against.
 
 Then switch `tun.enabled` to true and run it with `sudo` (or install the
 client unit from `packaging/systemd/`, which grants `CAP_NET_ADMIN` instead of

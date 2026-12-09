@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
@@ -60,7 +60,9 @@ const (
 // signOnWatcher opens a window for each sign-on that turns up, and takes the
 // answer back to whichever engine asked.
 type signOnWatcher struct {
-	app *application.App
+	// app is the application's own scope. Windows are opened under it, on
+	// its graph goroutine, which the watcher reaches with Post.
+	app *core.Scope
 	sv  *supervisor
 	t   func(string, ...any) string
 	log *slog.Logger
@@ -77,7 +79,7 @@ type signOnWatcher struct {
 	settled map[string]bool
 }
 
-func newSignOnWatcher(app *application.App, sv *supervisor,
+func newSignOnWatcher(app *core.Scope, sv *supervisor,
 	t func(string, ...any) string, log *slog.Logger) *signOnWatcher {
 
 	return &signOnWatcher{
@@ -187,7 +189,10 @@ func (w *signOnWatcher) settle(id string) {
 // signOnWindow is one sign-on being shown: the webview, and the loopback
 // address the page inside it reports back to.
 type signOnWindow struct {
-	win      *application.WebviewWindow
+	// win is set on the graph goroutine once the window has opened, and
+	// only read there.
+	win      *desktop.Window
+	app      *core.Scope
 	server   *http.Server
 	listener net.Listener
 	once     sync.Once
@@ -212,9 +217,13 @@ func (s *signOnWindow) release() {
 // window somebody may still be looking at.
 func (s *signOnWindow) close() {
 	s.release()
-	if s.win != nil {
-		s.win.Close()
-	}
+	// Window.Close closes without asking the window's closing handlers, so
+	// this does not count as somebody shutting it.
+	s.app.Post(func() {
+		if s.win != nil {
+			s.win.Close()
+		}
+	})
 }
 
 // openWindow shows one sign-on and arranges for its answer to come back.
@@ -237,7 +246,7 @@ func (w *signOnWatcher) openWindow(ctx context.Context, e engine, p ui.PromptVie
 	path := "/" + hex.EncodeToString(nonce)
 	callback := "http://" + listener.Addr().String() + path
 
-	sw := &signOnWindow{listener: listener}
+	sw := &signOnWindow{listener: listener, app: w.app}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc(path, func(rw http.ResponseWriter, r *http.Request) {
@@ -279,45 +288,48 @@ func (w *signOnWatcher) openWindow(ctx context.Context, e engine, p ui.PromptVie
 	}()
 
 	title := w.t("signon.title", p.Tunnel)
-	sw.win = w.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:   "signon-" + p.ID,
-		Title:  title,
-		Width:  signOnWidth,
-		Height: signOnHeight,
-		Hidden: true,
-		// Loaded rather than navigated to, because on Windows the injected
-		// script is only installed for a window that starts from HTML. It
-		// leaves immediately for the gateway's own sign-on address.
-		HTML: bootstrapHTML(title, p.URL),
-		JS:   captureScript(p.CookieName, callback),
+	script := captureScript(p.CookieName, callback)
+	w.app.Post(func() {
+		// The window loads the gateway's sign-on address itself. nsgo runs
+		// the injected script after every page it loads, whatever the window
+		// started on, so there is no page of this application's own to start
+		// from first.
+		sw.win = desktop.OpenWindow(w.app, desktop.WindowOptions{
+			Title:  title,
+			Width:  signOnWidth,
+			Height: signOnHeight,
+		}, func(cx *core.Scope) core.Node {
+			return core.WebView{
+				Style:              core.Style{FlexGrow: 1},
+				Source:             core.WebSrc(p.URL),
+				InjectedJavaScript: script,
+				// An identity provider that opens a window of its own -- a
+				// help link, a second factor's enrolment page -- is sent to
+				// the browser rather than lost.
+				OnOpenWindow: func(r core.WebWindowRequest) { openOutside(cx, r.URL) },
+			}
+		})
+		if sw.win == nil {
+			// Nowhere to show it. The page in the main window still offers
+			// the question, which is the way through when this is not
+			// available.
+			w.log.Error("could not open a sign-on window", "tunnel", p.Tunnel)
+			w.settle(p.ID)
+			go sw.release()
+			return
+		}
+		sw.win.OnClosing(w.app, func(*desktop.WindowClosing) {
+			// Shutting the window is a decision, not a failure. The gateway
+			// is still waiting and the question is still on the page in the
+			// main window; what must not happen is this putting the window
+			// straight back a second and a half later.
+			w.settle(p.ID)
+			go sw.release()
+		})
+		desktop.SetDockVisible(w.app, true)
+		sw.win.Focus()
 	})
-
-	sw.win.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
-		// Shutting the window is a decision, not a failure. The gateway is
-		// still waiting and the question is still on the page in the main
-		// window; what must not happen is this putting the window straight
-		// back a second and a half later.
-		w.settle(p.ID)
-		go sw.release()
-	})
-
-	showWindow(sw.win)
 	return sw, nil
-}
-
-// bootstrapHTML is the page the window starts on, which exists only to leave.
-//
-// The link is there for the case where neither redirect fires, so a window
-// that has gone wrong is still a window somebody can get out of.
-func bootstrapHTML(title, target string) string {
-	safe := html.EscapeString(target)
-	return `<!doctype html><html><head><meta charset="utf-8">` +
-		`<title>` + html.EscapeString(title) + `</title>` +
-		`<meta http-equiv="refresh" content="0;url=` + safe + `">` +
-		`</head><body style="font:14px system-ui;margin:2em;color:#555">` +
-		`<p><a href="` + safe + `">` + safe + `</a></p>` +
-		`<script>location.replace(` + jsString(target) + `);</script>` +
-		`</body></html>`
 }
 
 // captureScript is run in the window after every page it loads.

@@ -16,7 +16,7 @@
 
 ARG BASE=192.168.2.32:5000/vpn-gateway/vg-inode-base:latest
 
-FROM golang:1.26-alpine AS agent
+FROM golang:1.27-alpine AS agent
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

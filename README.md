@@ -103,9 +103,10 @@ Then open it. It takes no arguments: it runs the client itself, opens on a
 setup screen, takes the bundle your server issued, and connects when told to.
 Everything after that — rules, settings, logs — is in the same window.
 
-It is built on Wails. On macOS and Linux that needs CGO and the platform's
-webview libraries, so build it where it runs; on Windows the webview bindings
-are pure Go, so `make desktop GOOS=windows` cross-compiles.
+It is built on [nsgo](https://github.com/nsgo-dev/nsgo), which loads the
+platform's libraries at run time (WebView2 on Windows, AppKit on macOS, GTK 4
+and WebKitGTK on Linux), so it builds without CGO or anything installed, and
+`make windows` cross-compiles from anywhere. It needs Go 1.27.4 or later.
 
 It starts as a local proxy, which needs no privileges at all, so the rules can
 be proven before anything touches the routing table. Switching to a TUN
