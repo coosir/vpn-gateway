@@ -318,14 +318,14 @@ func appIconICO() []byte {
 			w = 0
 		}
 		h := w
-		buf.WriteByte(w)                                                   // Width
-		buf.WriteByte(h)                                                   // Height
-		buf.WriteByte(0)                                                   // ColorCount
-		buf.WriteByte(0)                                                   // Reserved
-		_ = binary.Write(&buf, binary.LittleEndian, uint16(1))             // Planes
-		_ = binary.Write(&buf, binary.LittleEndian, uint16(32))            // BitCount
-		_ = binary.Write(&buf, binary.LittleEndian, uint32(len(it.data)))  // BytesInRes
-		_ = binary.Write(&buf, binary.LittleEndian, offset)                // ImageOffset
+		buf.WriteByte(w)                                                  // Width
+		buf.WriteByte(h)                                                  // Height
+		buf.WriteByte(0)                                                  // ColorCount
+		buf.WriteByte(0)                                                  // Reserved
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(1))            // Planes
+		_ = binary.Write(&buf, binary.LittleEndian, uint16(32))           // BitCount
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(len(it.data))) // BytesInRes
+		_ = binary.Write(&buf, binary.LittleEndian, offset)               // ImageOffset
 		offset += uint32(len(it.data))
 	}
 

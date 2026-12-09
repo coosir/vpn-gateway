@@ -24,18 +24,6 @@ func console(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(str
 	}
 }
 
-// attachedView is the console of a service that is answering.
-func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(string, ...any) string) core.Node {
-	return core.View{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
-		outdatedBanner(cx, state, c, t),
-		core.WebView{
-			Style:        core.Style{FlexGrow: 1},
-			SourceFunc:   func() core.WebSource { return core.WebSrc(state.Get().Link) },
-			OnOpenWindow: func(r core.WebWindowRequest) { openOutside(cx, r.URL) },
-		},
-	}}
-}
-
 // outdatedBanner offers to update a service older or newer than this
 // application. Its interface may not be the one this application expects, so
 // the offer stays in view until it is taken.
@@ -194,11 +182,4 @@ func setupView(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(s
 			}},
 		},
 	}
-}
-
-// grow lets a line of text take the room its row has left, and wrap there.
-func grow(t core.Text) core.Text {
-	t.Style.FlexGrow = 1
-	t.Style.FlexShrink = core.Shrink(1)
-	return t
 }

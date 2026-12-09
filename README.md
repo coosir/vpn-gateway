@@ -99,14 +99,19 @@ make desktop      # the binary
 make app          # and a macOS .app bundle around it
 ```
 
-Then open it. It takes no arguments: it runs the client itself, opens on a
-setup screen, takes the bundle your server issued, and connects when told to.
-Everything after that — rules, settings, logs — is in the same window.
+Then open it. It takes no arguments: it installs the background service on
+first run, takes the bundle your server issued, and connects when told to.
+Nodes, subscriptions, proxy rules, the request log and the settings are in
+the same window. The tunnels themselves — starting, stopping, their logs and
+the rules that route into them — are run from the server's admin panel, not
+from here.
 
-It is built on [nsgo](https://github.com/nsgo-dev/nsgo), which loads the
-platform's libraries at run time (WebView2 on Windows, AppKit on macOS, GTK 4
-and WebKitGTK on Linux), so it builds without CGO or anything installed, and
-`make windows` cross-compiles from anywhere. It needs Go 1.27.4 or later.
+It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
+controls, not a web page. nsgo loads the platform's libraries at run time, so
+it builds without CGO or anything installed, and `make windows` cross-compiles
+from anywhere. It needs Go 1.27.4 or later. The one web view left is the
+single sign-on window, which has to read the cookie the identity provider
+sets (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux).
 
 The network itself is run by a background service, not by the application.
 The first time it opens, the application asks to install that service, with
