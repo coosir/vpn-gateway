@@ -188,14 +188,17 @@ unless the tunnel reports that its data plane carries datagrams. Routing the
 traffic without also routing the lookup is the failure that looks correctly
 configured and does not work.
 
-**The application is not always the engine.** Creating a TUN interface needs
-privileges nothing opened from a launcher has. On macOS the application
-installs a launchd daemon that runs the same client as root, and then stops
-running an engine of its own: the window shows the service's interface and the
-menu bar reports its tunnels. Two engines over one routing table would fight,
-and whoever was watching could not tell which one they were looking at. The
-configuration is shared rather than copied, so there is nothing to keep in
-sync. What is copied is the executable, into a directory only root can write:
+**The application is never the engine.** Creating a TUN interface needs
+privileges nothing opened from a launcher has, so the service owns the network
+core and the application owns the window, as with a daemon and its tray app.
+The application installs a launchd daemon (a Windows service) that runs the
+client as root, on first launch, and from then on only drives it through the
+interface the service serves. An earlier design ran an engine inside the
+application until a service turned up and then handed over; two engines over
+one routing table could fight, the window had to be moved between them, and
+whoever was watching could not tell which one they were looking at. With one
+engine there is nothing to hand over. The configuration is shared rather than
+copied, so there is nothing to keep in sync. What is copied is the executable, into a directory only root can write:
 a daemon that runs a binary its own user could replace is a root shell with
 extra steps. What is copied is also never the application: the client
 executable is the whole engine and nothing else, and it is already the shape a
@@ -337,10 +340,10 @@ value -- a navigation rather than a request, because a page on another origin
 is not allowed to make requests here and does not need to be. Nobody presses
 anything: reaching the end of the sign-on is the whole signal.
 
-That window belongs to the application even when the engine does not. A
-background service holds the tunnels and the question; the application is the
-only half with a screen. So it reads the pending questions from whichever
-engine is in charge and posts the answer back to that one.
+That window belongs to the application, not the engine. The background
+service holds the tunnels and the question; the application is the only half
+with a screen. So it reads the pending questions from the service and posts
+the answer back to it.
 
 What the sign-on produces is kept. It goes in the tunnel's own directory,
 which is mounted into the container and outlives it, so recreating a container

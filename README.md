@@ -108,10 +108,11 @@ platform's libraries at run time (WebView2 on Windows, AppKit on macOS, GTK 4
 and WebKitGTK on Linux), so it builds without CGO or anything installed, and
 `make windows` cross-compiles from anywhere. It needs Go 1.27.4 or later.
 
-It starts as a local proxy, which needs no privileges at all, so the rules can
-be proven before anything touches the routing table. Switching to a TUN
-interface in the settings takes over the whole machine and needs to be run
-with administrator rights.
+The network itself is run by a background service, not by the application.
+The first time it opens, the application asks to install that service, with
+one administrator prompt; from then on the service starts with the computer
+and the application is only its window and tray. Quitting the application
+leaves the connection exactly as it was.
 
 The tray shows which tunnels are up and goes to a broken ring the moment one
 is not. On macOS it lives in the menu bar and takes no Dock slot; closing the
@@ -339,19 +340,20 @@ platform. From the command line the client does that itself, so `run` needs
 `sudo` (or Administrator on Windows). `packaging/` has a systemd unit that
 grants only `CAP_NET_ADMIN` rather than running as root.
 
-An application opened from a launcher has no such option, so on macOS it
-installs a background service instead: **Settings → Background service →
-Install and hand over**. One authorisation prompt copies the client into
-`/Library/PrivilegedHelperTools`, writes a launchd daemon that runs it as root
-at boot, and starts it. Both then use the same configuration file, so nothing
-has to be set up twice.
+An application opened from a launcher has no such option, so on macOS and
+Windows it installs a background service, and that service is the only thing
+that ever runs the client. On first launch the window asks for it: one
+authorisation prompt copies the client into `/Library/PrivilegedHelperTools`
+(or `Program Files` on Windows), registers it with launchd (or the Service
+Control Manager) to run as root (SYSTEM) at boot, and starts it. Both use the
+same configuration file, so nothing has to be set up twice.
 
-From that point the application is the service's front end rather than a
-client of its own: the window shows the service's interface and the menu bar
-reports its tunnels. Two engines would fight over one routing table, so the
-one in this application stops when the service takes over and starts again
-when the service is removed. Removing it is the same screen, and leaves the
-configuration where it is.
+The application never runs an engine of its own: it is the window and the
+tray, and drives the service through the interface the service serves. There
+is never a second engine to fight over the routing table, and nothing to hand
+over. When the installed service is a different version from the
+application, the window offers to update it; removing it is in the settings,
+and leaves the configuration where it is.
 
 The executable the service runs is copied somewhere only root can write. The
 configuration is not: it stays in the home directory of whoever authorised the

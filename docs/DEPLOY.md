@@ -436,12 +436,12 @@ Then switch `tun.enabled` to true and run it with `sudo` (or install the
 client unit from `packaging/systemd/`, which grants `CAP_NET_ADMIN` instead of
 running as root). At that point all traffic goes through the routing engine.
 
-On macOS the application does this for you. In **Settings → Background
-service**, *Install and hand over* asks once for an administrator password,
-installs a launchd daemon that runs the same configuration as root at boot,
-and starts it; the application then becomes that service's interface rather
-than running an engine of its own. Switch `tun` on there. The same screen
-shows whether the service is running, and removes it again.
+On macOS the application does this for you. The first time it opens it asks
+to install the background service: one administrator password installs a
+launchd daemon that runs the same configuration as root at boot, and starts
+it. The service is the only engine; the application is its window and tray.
+Switch `tun` on in the settings. The settings also show whether the service is
+running and which version it is, and remove it again.
 
 On Windows it is the same screen and the same idea, with one difference in
 how it is built. What ships is a single `vpn-gateway-desktop.exe`, and the

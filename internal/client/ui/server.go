@@ -29,7 +29,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
@@ -74,16 +73,6 @@ type Server struct {
 	token      string
 	log        *slog.Logger
 
-	// managed is set by an application that owns the window this interface is
-	// displayed in. Such an application moves the window itself, once it has
-	// checked that there is something to move it to, so the page must not
-	// also try: two navigations to the same place is one reload too many.
-	managed bool
-
-	// busy counts the service installs and removals in flight. It is what
-	// stops the application moving the window out from under one.
-	busy atomic.Int32
-
 	// prompts receives challenges the interface should show, and returns the
 	// answers a person gives it.
 	prompts *promptQueue
@@ -118,15 +107,6 @@ func (s *Server) Prompts() []PromptView { return s.prompts.pending() }
 // itself can never see.
 func (s *Server) AnswerPrompt(id, value string) error { return s.prompts.answer(id, value) }
 
-// Managed tells the interface that an application is displaying it and will
-// move that window itself when the engine changes hands.
-func (s *Server) Managed() { s.managed = true }
-
-// Busy reports whether the background service is being installed or removed
-// right now. The page doing it is the one that has to survive to say how it
-// went, so nothing else may navigate it away in the meantime.
-func (s *Server) Busy() bool { return s.busy.Load() > 0 }
-
 // Handler returns the routed handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -150,9 +130,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/gateway", s.auth(s.postGateway))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.putSettings))
 	mux.HandleFunc("GET /api/service", s.auth(s.getService))
-	mux.HandleFunc("POST /api/service/install", s.auth(s.postServiceInstall))
-	mux.HandleFunc("POST /api/service/uninstall", s.auth(s.postServiceUninstall))
-	mux.HandleFunc("POST /api/service/start", s.auth(s.postServiceStart))
 	mux.HandleFunc("GET /api/interfaces", s.auth(s.getInterfaces))
 	mux.HandleFunc("POST /api/bundle", s.auth(s.postBundle))
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))

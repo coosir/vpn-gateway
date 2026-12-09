@@ -58,12 +58,12 @@ const (
 )
 
 // signOnWatcher opens a window for each sign-on that turns up, and takes the
-// answer back to whichever engine asked.
+// answer back to the service that asked.
 type signOnWatcher struct {
 	// app is the application's own scope. Windows are opened under it, on
 	// its graph goroutine, which the watcher reaches with Post.
 	app *core.Scope
-	sv  *supervisor
+	c   *conn
 	t   func(string, ...any) string
 	log *slog.Logger
 
@@ -79,11 +79,11 @@ type signOnWatcher struct {
 	settled map[string]bool
 }
 
-func newSignOnWatcher(app *core.Scope, sv *supervisor,
+func newSignOnWatcher(app *core.Scope, c *conn,
 	t func(string, ...any) string, log *slog.Logger) *signOnWatcher {
 
 	return &signOnWatcher{
-		app: app, sv: sv, t: t, log: log,
+		app: app, c: c, t: t, log: log,
 		open:    map[string]*signOnWindow{},
 		settled: map[string]bool{},
 	}
@@ -105,10 +105,16 @@ func (w *signOnWatcher) watch(ctx context.Context) {
 }
 
 func (w *signOnWatcher) sweep(ctx context.Context) {
-	e := w.sv.engine()
+	st, e := w.c.current()
+	if e == nil {
+		// The service is not answering for the moment. That says nothing
+		// about the questions it holds, so a window somebody is signing into
+		// is left open rather than closed as if it had been answered.
+		return
+	}
 
 	pending := map[string]ui.PromptView{}
-	for _, p := range e.Prompts() {
+	for _, p := range st.State.Prompts {
 		if p.CookieName == "" || p.URL == "" {
 			// Something the page in the window is already showing.
 			continue
@@ -227,7 +233,7 @@ func (s *signOnWindow) close() {
 }
 
 // openWindow shows one sign-on and arranges for its answer to come back.
-func (w *signOnWatcher) openWindow(ctx context.Context, e engine, p ui.PromptView) (*signOnWindow, error) {
+func (w *signOnWatcher) openWindow(ctx context.Context, e *api, p ui.PromptView) (*signOnWindow, error) {
 	// Loopback, on a port nobody chose: this is a one-shot address for one
 	// question, and it goes away with the window.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
