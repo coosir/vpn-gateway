@@ -33,12 +33,14 @@ const (
 // leaves the network exactly as it was, and a second launch is handed to the
 // running instance by nsgo before it gets as far as the app function.
 func run(configPath, lang string) error {
-	t := translator(lang)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	var stop func()
 	// A menu bar tool: no Dock icon until a window shows.
-	nsgo.Run(func(app *core.Scope) { stop = start(app, configPath, t, log) }, nsgo.HideDock())
+	nsgo.Run(func(app *core.Scope) {
+		prefs := newUIPrefs(app, prefsPath(configPath), lang)
+		stop = start(app, configPath, prefs, log)
+	}, nsgo.HideDock())
 	if stop != nil {
 		stop()
 	}
@@ -47,7 +49,8 @@ func run(configPath, lang string) error {
 
 // start runs once, on nsgo's graph goroutine, in the first instance. It
 // returns what has to be stopped once the app has ended.
-func start(app *core.Scope, configPath string, t func(string, ...any) string, log *slog.Logger) func() {
+func start(app *core.Scope, configPath string, prefs *uiPrefs, log *slog.Logger) func() {
+	t := prefs.tAny
 	// Closing the window hides it; only Quit in the tray ends the
 	// application.
 	desktop.SetShutdownMode(app, desktop.ShutdownOnExplicit)
@@ -69,7 +72,7 @@ func start(app *core.Scope, configPath string, t func(string, ...any) string, lo
 			MinWidth:  windowMinW,
 			MinHeight: windowMinH,
 		},
-	}, func(cx *core.Scope) core.Node { return console(cx, state, c, t) })
+	}, func(cx *core.Scope) core.Node { return console(cx, state, c, prefs) })
 	show := func() { showWindow(app, window) }
 
 	// On close, hide to the tray instead of destroying the window: the
@@ -112,6 +115,8 @@ func start(app *core.Scope, configPath string, t func(string, ...any) string, lo
 	// a menu closes itself under their cursor.
 	var shown frame
 	app.Effect(func() {
+		// Reading the language here redraws the tray in a new one.
+		prefs.lang.Get()
 		next := frameOf(snapshotOf(*state.Get()), t)
 		if next == shown {
 			return

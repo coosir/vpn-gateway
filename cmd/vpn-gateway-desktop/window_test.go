@@ -40,7 +40,7 @@ func startConsole(t *testing.T, lang string, st connState) *testConsole {
 			tc.mu.Unlock()
 			return nil
 		}
-		return console(cx, tc.state, tc.conn, translator(lang))
+		return console(cx, tc.state, tc.conn, newUIPrefs(cx, "", lang))
 	}, nsgotest.Size(920, 620))
 	return tc
 }

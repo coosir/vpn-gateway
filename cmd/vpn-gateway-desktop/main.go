@@ -79,7 +79,7 @@ func main() {
 		return
 	}
 
-	if err := run(*configPath, pickLanguage(*lang)); err != nil {
+	if err := run(*configPath, *lang); err != nil {
 		dir := filepath.Dir(*configPath)
 		_ = os.MkdirAll(dir, 0o755)
 		_ = os.WriteFile(filepath.Join(dir, "desktop.log"), []byte(err.Error()+"\n"), 0o644)

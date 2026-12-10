@@ -224,6 +224,17 @@ func (a *api) AddNode(ctx context.Context, link string) error {
 	return a.do(ctx, http.MethodPost, "/api/nodes", map[string]string{"url": link}, nil)
 }
 
+// AddNodeFields adds a node described field by field, as the node form
+// writes it.
+func (a *api) AddNodeFields(ctx context.Context, node map[string]any) error {
+	return a.do(ctx, http.MethodPost, "/api/nodes", map[string]any{"node": node}, nil)
+}
+
+// EditNode replaces a node added by hand.
+func (a *api) EditNode(ctx context.Context, id string, node map[string]any) error {
+	return a.do(ctx, http.MethodPut, "/api/nodes/"+url.PathEscape(id), node, nil)
+}
+
 func (a *api) DeleteNode(ctx context.Context, id string) error {
 	return a.do(ctx, http.MethodDelete, "/api/nodes/"+url.PathEscape(id), nil, nil)
 }
@@ -238,11 +249,15 @@ type subscriptionRequest struct {
 
 // AddSubscription fetches a subscription and keeps its nodes. The service
 // downloads it before answering.
-func (a *api) AddSubscription(ctx context.Context, name, link string) error {
+func (a *api) AddSubscription(ctx context.Context, sub subscriptionRequest) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	return a.do(ctx, http.MethodPost, "/api/subscriptions",
-		subscriptionRequest{Name: name, URL: link, AutoUpdate: true, UpdateHours: 24}, nil)
+	return a.do(ctx, http.MethodPost, "/api/subscriptions", sub, nil)
+}
+
+// EditSubscription changes a subscription's name, address and schedule.
+func (a *api) EditSubscription(ctx context.Context, id string, sub subscriptionRequest) error {
+	return a.do(ctx, http.MethodPut, "/api/subscriptions/"+url.PathEscape(id), sub, nil)
 }
 
 func (a *api) UpdateSubscription(ctx context.Context, id string) error {

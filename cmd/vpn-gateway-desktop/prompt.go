@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/ui"
 
 	vgui "github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
@@ -80,10 +79,10 @@ func captchaAnswer(clicks []click, img captchaImage) string {
 }
 
 // promptDialog asks the questions a gateway's login raised -- a code, a
-// password, clicks on a picture -- and posts the answer back to the service.
+// password, clicks on a picture -- in the web interface's prompt box, and
+// posts the answer back to the service.
 func promptDialog(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
-	colors := ui.ColorsOf(cx)
 
 	current := core.NewMemo(cx, func() *vgui.PromptView {
 		p, ok := askable(k.st().Prompts)
@@ -92,8 +91,8 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		}
 		return &p
 	})
-	// id is what the dialog is showing; it changes only when the question
-	// does, so a state arriving mid-answer keeps what was typed.
+	// id is what the box is showing; it changes only when the question does,
+	// so a state arriving mid-answer keeps what was typed.
 	id := core.NewMemo(cx, func() string {
 		if p := current.Get(); p != nil {
 			return p.ID
@@ -109,10 +108,12 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 	clicks := core.NewSignalFunc(cx, []click(nil), func(a, b []click) bool { return false })
 	shown := core.NewSignal(cx, core.Size{})
 	sending := core.NewSignal(cx, false)
+	why := core.NewSignal(cx, note{})
 	cx.Effect(func() {
 		id.Get()
 		value.Set("")
 		clicks.Set(nil)
+		why.Set(note{})
 	})
 
 	prompt := func() vgui.PromptView {
@@ -148,7 +149,7 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		if pid == "" || v == "" {
 			return
 		}
-		k.run(sending, "", func(ctx context.Context, a *api) error {
+		k.run(sending, why, "", func(ctx context.Context, a *api) error {
 			if err := a.Answer(ctx, pid, v); err != nil {
 				return err
 			}
@@ -161,7 +162,7 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		dismissed.Set(pid)
 		// Tell the service, or the question sits in its queue until it
 		// expires and is raised again, past its deadline.
-		k.run(nil, "", func(ctx context.Context, a *api) error { return a.Defer(ctx, pid) })
+		k.run(nil, nil, "", func(ctx context.Context, a *api) error { return a.Defer(ctx, pid) })
 	}
 
 	// The countdown ticks once a second while a question with a deadline is
@@ -189,113 +190,117 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		p := prompt()
 		switch {
 		case cookieSignOn():
-			return t("prompt.sso.title")
+			return t("k.sso.t")
 		case promptKinds[p.Type]:
-			return t("prompt." + p.Type + ".title")
+			return t("k." + p.Type + ".t")
 		}
-		return t("prompt.generic.title")
+		return t("auth.generic")
 	}
-	why := func() string {
+	explain := func() string {
 		p := prompt()
+		if w := why.Get(); w.Kind == "bad" {
+			return w.Text
+		}
+		if cookieSignOn() {
+			lead := ""
+			if p.Prompt != "" {
+				lead = p.Prompt + " "
+			}
+			return lead + t("k.sso.w", p.CookieName)
+		}
 		if p.Prompt != "" {
 			return p.Prompt
 		}
 		if promptKinds[p.Type] {
-			return t("prompt." + p.Type + ".detail")
+			return t("k." + p.Type + ".w")
 		}
-		return t("prompt.generic.detail")
+		return t("prompt.fallback")
 	}
 
-	captchaView := core.Show{
-		When: func() bool { return captcha.Get() != nil },
-		Then: func(cx *core.Scope) core.Node {
-			img := captcha.Get()
-			return core.View{Style: core.Style{Gap: 6}, Children: []core.Node{
-				core.View{Style: core.Style{AlignSelf: core.AlignStart}, Children: []core.Node{
-					core.Image{
-						Source: core.ImageSource{Data: img.data, Size: core.Size{Width: core.Points(img.width), Height: core.Points(img.height)}},
-						Style: core.Style{
-							Width:       core.Pt(core.Points(min(img.width, 360))),
-							AspectRatio: float32(img.width) / float32(img.height),
-						},
-						Label:    t("prompt.captcha.title"),
-						TestID:   "prompt-captcha",
-						OnLayout: func(b core.Bounds) { shown.Set(b.Size) },
-						OnPress: func(e core.PressEvent) {
-							s := shown.GetUntracked()
-							if s.Width <= 0 || s.Height <= 0 {
-								return
-							}
-							c := click{
-								X: int(float32(e.Position.X) * float32(img.width) / float32(s.Width)),
-								Y: int(float32(e.Position.Y) * float32(img.height) / float32(s.Height)),
-							}
-							clicks.Set(append(clicks.GetUntracked(), c))
-						},
+	captchaView := func(cx *core.Scope) core.Node {
+		img := captcha.Get()
+		return core.View{Style: core.Style{AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+			core.View{Style: core.Style{Cursor: core.CursorCrosshair}, Children: []core.Node{
+				core.Image{
+					Source: core.ImageSource{Data: img.data, Size: core.Size{Width: core.Points(img.width), Height: core.Points(img.height)}},
+					StyleFunc: func() core.Style {
+						p := pal(cx)
+						return core.Style{Width: core.Pt(core.Points(min(img.width, 470))), AspectRatio: float32(img.width) / float32(img.height),
+							CornerRadius: radius, BorderWidth: 1, BorderColor: p.hair}
 					},
-					core.Each(func() []click { return clicks.Get() }, func(c click) click { return c },
-						func(cx *core.Scope, item func() click, index func() int) core.Node {
-							const d = 22
-							return core.View{
-								StyleFunc: func() core.Style {
-									c, s := item(), shown.Get()
-									x := core.Points(c.X) * s.Width / core.Points(img.width)
-									y := core.Points(c.Y) * s.Height / core.Points(img.height)
-									return core.Style{
-										Position: core.Absolute, Left: core.Pt(x - d/2), Top: core.Pt(y - d/2),
-										Width: core.Pt(d), Height: core.Pt(d), CornerRadius: d / 2,
-										Background: colors.Accent(), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-									}
-								},
-								Children: []core.Node{
-									ui.Textf(func() string { return strconv.Itoa(index() + 1) }, 12, core.FontWeightSemibold, colors.OnAccent),
-								},
-							}
-						}),
-				}},
-				row(8,
-					grow(mutedOf(cx, 12, func() string { return t("prompt.captcha.clicks", len(clicks.Get())) })),
-					ui.Button{Text: t("prompt.captcha.reset"), Variant: ui.ButtonGhost, Size: ui.SizeSmall,
-						Disabled: func() bool { return len(clicks.Get()) == 0 },
-						OnPress:  func() { clicks.Set(nil) }},
-				),
-			}}
-		},
-		Else: func(cx *core.Scope) core.Node {
-			return core.Show{
-				// A person on the gateway's own desktop answers this one;
-				// there is nothing to type here.
-				When: func() bool { return prompt().VNCPort == 0 },
-				Then: func(cx *core.Scope) core.Node {
-					return ui.Input{
-						Value: value.Get, OnChange: value.Set, OnSubmit: func(string) { send() },
-						Masked: prompt().Type == "password", AutoFocus: true,
-						PlaceholderFunc: func() string {
-							p := prompt()
-							switch {
-							case cookieSignOn():
-								return p.CookieName
-							case p.Type == "url":
-								return "https://…"
-							}
-							return ""
-						},
-						Label: title(), TestID: "prompt-value",
+					Label:    t("k.captcha.t"),
+					TestID:   "prompt-captcha",
+					OnLayout: func(b core.Bounds) { shown.Set(b.Size) },
+					OnPress: func(e core.PressEvent) {
+						s := shown.GetUntracked()
+						if s.Width <= 0 || s.Height <= 0 {
+							return
+						}
+						c := click{
+							X: int(float32(e.Position.X) * float32(img.width) / float32(s.Width)),
+							Y: int(float32(e.Position.Y) * float32(img.height) / float32(s.Height)),
+						}
+						clicks.Set(append(clicks.GetUntracked(), c))
+					},
+				},
+				core.Each(func() []click { return clicks.Get() }, func(c click) click { return c },
+					func(cx *core.Scope, item func() click, index func() int) core.Node {
+						const d = 22
+						return core.View{
+							StyleFunc: func() core.Style {
+								c, s := item(), shown.Get()
+								x := core.Points(c.X) * s.Width / core.Points(img.width)
+								y := core.Points(c.Y) * s.Height / core.Points(img.height)
+								return core.Style{
+									Position: core.Absolute, Left: core.Pt(x - d/2), Top: core.Pt(y - d/2),
+									Width: core.Pt(d), Height: core.Pt(d), CornerRadius: d / 2, PointerEvents: core.PointerEventsNone,
+									Background: core.RGBA(0x1890ff, 0.9), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+									Shadows: []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 4, Color: core.RGBA(0, 0.4)}},
+								}
+							},
+							Children: []core.Node{
+								label(cx, func() string { return strconv.Itoa(index() + 1) }, func(p palette) core.Style {
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: rgb(0xffffff)}
+								}),
+							},
+						}
+					}),
+			}},
+			act{Kind: btnQuiet, Small: true, Text: func() string { return t("prompt.clear") },
+				Disabled: func() bool { return len(clicks.Get()) == 0 }, OnPress: func() { clicks.Set(nil) }},
+		}}
+	}
+
+	link := core.Show{
+		When: func() bool { p := prompt(); return p.URL != "" || p.VNCPort != 0 },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Role: core.RoleLink, TestID: "prompt-link",
+				LabelFunc: func() string { return prompt().URL },
+				OnPress: func(core.PressEvent) {
+					if u := prompt().URL; u != "" {
+						openOutside(k.app, u)
 					}
 				},
+				StyleFunc: func() core.Style {
+					p := pal(cx)
+					s := core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12}, Background: p.primaryBg, CornerRadius: radius}
+					if prompt().URL != "" {
+						s.Cursor = core.CursorPointer
+					}
+					return s
+				},
+				Children: []core.Node{label(cx, func() string {
+					if u := prompt().URL; u != "" {
+						return u
+					}
+					return t("prompt.vnc")
+				}, func(p palette) core.Style { return core.Style{FontSize: 12, Color: p.primary} })},
 			}
 		},
 	}
 
-	link := core.Show{
-		When: func() bool { return prompt().URL != "" },
-		Then: func(cx *core.Scope) core.Node {
-			return ui.Button{TextFunc: func() string { return t("prompt.open") }, Variant: ui.ButtonOutline, Size: ui.SizeSmall,
-				OnPress: func() { cx.OpenURL(prompt().URL, nil) }}
-		},
-	}
-
-	expiry := ui.Textf(func() string {
+	expiry := label(cx, func() string {
 		p := prompt()
 		if p.ExpiresAt.IsZero() {
 			return ""
@@ -304,29 +309,63 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		if left <= 0 {
 			return t("prompt.expired")
 		}
-		return t("prompt.expires", left.Round(time.Second).String())
-	}, 12, core.FontWeightNormal, colors.Muted)
+		return t("prompt.expires", duration(t, left))
+	}, func(p palette) core.Style {
+		c := p.dim
+		if at := prompt().ExpiresAt; !at.IsZero() && at.Sub(now.Get()) < 30*time.Second {
+			c = p.down
+		}
+		return core.Style{FontSize: 12, Color: c}
+	})
 
-	return ui.Dialog{
-		Open:      open,
-		OnClose:   skip,
-		OnConfirm: send,
-		// Clicking beside the box is too easy a way to lose a code that
-		// was on its way.
-		NoCloseOnBackdropPress: true,
-		TitleFunc:              title,
-		DescriptionFunc:        why,
-		TestID:                 "prompt",
-		Children: []core.Node{
-			mutedOf(cx, 12, func() string { p := prompt(); return p.Tunnel + " · " + p.Type }),
-			captchaView,
+	return modal(cx, open, 520, "prompt", func(cx *core.Scope) []core.Node {
+		return []core.Node{
+			row(8,
+				badge(cx, func() string { p := prompt(); return p.Tunnel + " · " + p.Type }, fixed(tagAmber), false),
+				growing(label(cx, title, inkText(16, core.FontWeightBold))),
+			),
+			label(cx, explain, func(p palette) core.Style {
+				c := p.dim
+				if why.Get().Kind == "bad" {
+					c = p.down
+				}
+				return core.Style{FontSize: 12.5, Color: c}
+			}),
 			link,
-			expiry,
-		},
-		Footer: []core.Node{
-			ui.Button{TestID: "prompt-skip", Text: t("prompt.skip"), Variant: ui.ButtonOutline, OnPress: skip},
-			ui.Button{TestID: "prompt-send", Text: t("prompt.send"), Variant: ui.ButtonPrimary, Busy: sending.Get,
-				Disabled: func() bool { return answer() == "" }, OnPress: send},
-		},
-	}
+			core.Show{
+				When: func() bool { return captcha.Get() != nil },
+				Then: captchaView,
+				Else: func(cx *core.Scope) core.Node {
+					return core.Show{
+						// A person on the gateway's own desktop answers this
+						// one; there is nothing to type here.
+						When: func() bool { return prompt().VNCPort == 0 },
+						Then: func(cx *core.Scope) core.Node {
+							return field{
+								Value: value.Get, OnChange: value.Set, OnSubmit: func(string) { send() },
+								Masked: prompt().Type == "password", AutoFocus: true, Center: true, Big: true,
+								Placeholder: func() string {
+									p := prompt()
+									switch {
+									case cookieSignOn():
+										return p.CookieName
+									case p.Type == "url":
+										return "https://…"
+									}
+									return ""
+								},
+								Label: title, TestID: "prompt-value",
+							}
+						},
+					}
+				},
+			},
+			row(8,
+				growing(expiry),
+				act{TestID: "prompt-skip", Kind: btnQuiet, Text: func() string { return t("prompt.later") }, OnPress: skip},
+				act{TestID: "prompt-send", Kind: btnPrimary, Text: func() string { return t("prompt.send") },
+					Disabled: func() bool { return sending.Get() || answer() == "" }, OnPress: send},
+			),
+		}
+	})
 }
