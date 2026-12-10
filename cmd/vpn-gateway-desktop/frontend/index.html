@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vpn-gateway</title>
+<!--
+  What the window shows while there is no background service to drive. It
+  wears the console's colours, bar and buttons, so the window keeps one look
+  when the service's console takes its place. Every word comes from Go.
+-->
+<style>
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --bg: #f5f7fa; --surface: #ffffff; --hair: #e5e9f0; --hair-firm: #cbd5e1;
+  --ink: #1e293b; --dim: #64748b; --faint: #94a3b8;
+  --primary: #2080f0; --primary-hover: #4098fc; --primary-active: #1060c9;
+  --primary-bg: #eff6ff; --primary-border: #bfdbfe;
+  --down: #ef4444; --down-bg: #fef2f2; --down-border: #fecaca;
+  --amber: #f59e0b; --amber-bg: #fffbeb; --amber-border: #fde68a;
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --radius: 8px; --radius-xl: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a; --surface: #1e293b; --hair: #334155; --hair-firm: #475569;
+    --ink: #f1f5f9; --dim: #94a3b8; --faint: #64748b;
+    --primary: #38bdf8; --primary-hover: #60a5fa; --primary-active: #2563eb;
+    --primary-bg: #172554; --primary-border: #1e40af;
+    --down: #f87171; --down-bg: #450a0a; --down-border: #7f1d1d;
+    --amber: #fbbf24; --amber-bg: #451a03; --amber-border: #78350f;
+    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 13px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  display: grid; grid-template-rows: 52px minmax(0, 1fr);
+  user-select: none;
+}
+.bar {
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 20px; height: 52px;
+  background: var(--surface); border-bottom: 1px solid var(--hair);
+  box-shadow: var(--shadow-sm);
+}
+.brand { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+.brand-icon {
+  width: 26px; height: 26px; border-radius: 6px;
+  background: linear-gradient(135deg, var(--primary), var(--primary-active));
+  color: #ffffff; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(32, 128, 240, 0.3);
+}
+.brand-icon svg { width: 15px; height: 15px; fill: currentColor; }
+main { display: flex; align-items: center; justify-content: center; padding: 32px; overflow: auto; }
+.card {
+  width: 100%; max-width: 480px;
+  background: linear-gradient(145deg, var(--surface) 0%, var(--primary-bg) 100%);
+  border: 1px solid var(--primary-border); border-radius: var(--radius-xl);
+  padding: 26px 28px; box-shadow: 0 4px 20px -2px rgba(32, 128, 240, 0.08);
+}
+h1 { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+p.detail { margin: 0 0 18px; color: var(--dim); font-size: 13px; white-space: pre-line; }
+button.act {
+  appearance: none; font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--primary); color: #ffffff;
+  border: 1px solid var(--primary); border-radius: var(--radius);
+  padding: 8px 18px; transition: all .15s ease;
+  box-shadow: 0 1px 3px rgba(32, 128, 240, 0.3);
+}
+button.act:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+button.act:active { background: var(--primary-active); transform: scale(0.98); }
+button.act:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.spinner {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--hair-firm); border-top-color: var(--primary);
+  animation: spin .8s linear infinite;
+}
+button.act .spinner { width: 14px; height: 14px; border-color: rgba(255,255,255,.4); border-top-color: #ffffff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.alert-banner {
+  padding: 10px 14px; border-radius: var(--radius); font-size: 12px; margin-top: 16px;
+  user-select: text; overflow-wrap: anywhere;
+}
+.alert-banner.danger { background: var(--down-bg); color: var(--down); border: 1px solid var(--down-border); }
+.alert-banner.warn { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 2.18l6 2.25v4.66c0 4.1-2.67 7.91-6 8.91-3.33-1-6-4.81-6-8.91V6.43l6-2.25z"/></svg>
+    </div>
+    <span>vpn-gateway</span>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h1 id="title"></h1>
+    <p class="detail" id="detail" hidden></p>
+    <button class="act" id="act" hidden></button>
+    <div class="spinner" id="waiting" hidden></div>
+    <div class="alert-banner warn" id="blocker" hidden></div>
+    <div class="alert-banner danger" id="error" hidden></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let view = null;
+
+function text(id, s) {
+  const node = $(id);
+  node.textContent = s || "";
+  node.hidden = !s;
+}
+
+function render(v) {
+  if (!v) return;
+  view = v;
+  document.documentElement.lang = v.lang === "en" ? "en" : "zh-CN";
+  $("title").textContent = v.title;
+  text("detail", v.detail);
+  text("blocker", v.blocker);
+  text("error", v.error);
+
+  const act = $("act");
+  act.hidden = !v.action;
+  $("waiting").hidden = !!v.action;
+  act.disabled = v.busy || !!v.blocker;
+  act.replaceChildren();
+  if (v.busy) {
+    const spin = document.createElement("span");
+    spin.className = "spinner";
+    act.append(spin, v.busyLabel);
+  } else {
+    act.textContent = v.button;
+  }
+}
+
+$("act").addEventListener("click", () => {
+  if (!view || !view.action || view.busy) return;
+  $("act").disabled = true;
+  window.mygo.call("Setup.Act").catch((e) => text("error", String(e && e.message || e)));
+});
+
+window.mygo.on("setup", render);
+window.mygo.call("Setup.View").then(render);
+</script>
+</body>
+</html>

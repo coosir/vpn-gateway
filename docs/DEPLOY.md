@@ -428,20 +428,20 @@ Then open it and follow the setup screen: it asks for the bundle from step 5
 and connects when told to. It takes no arguments and needs no configuration
 file prepared for it — it writes its own, in your user directory.
 
-On macOS and Linux it needs the platform's webview libraries to build
-(`libgtk-3-dev` and `libwebkit2gtk-4.1-dev` on Debian); on Windows the
-bindings are pure Go and it cross-compiles.
+It builds anywhere with Go 1.27.3 or later and cross-compiles. On Linux it
+needs GTK 4.14 and WebKitGTK 6.0 to run (`libgtk-4-1` and
+`libwebkitgtk-6.0-4` on Debian), which it loads at start rather than links
+against.
 
 Then switch `tun.enabled` to true and run it with `sudo` (or install the
 client unit from `packaging/systemd/`, which grants `CAP_NET_ADMIN` instead of
 running as root). At that point all traffic goes through the routing engine.
 
-On macOS the application does this for you. In **Settings → Background
-service**, *Install and hand over* asks once for an administrator password,
-installs a launchd daemon that runs the same configuration as root at boot,
-and starts it; the application then becomes that service's interface rather
-than running an engine of its own. Switch `tun` on there. The same screen
-shows whether the service is running, and removes it again.
+On macOS the application does this for you. The first time it opens it asks
+to install the background service: one administrator password installs a
+launchd daemon that runs the same configuration as root at boot, and starts
+it. The service is the only engine; the application is its window and tray.
+Switch `tun` on in the settings.
 
 On Windows it is the same screen and the same idea, with one difference in
 how it is built. What ships is a single `vpn-gateway-desktop.exe`, and the

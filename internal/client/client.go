@@ -222,12 +222,6 @@ func (c *Client) GatewayAttached() bool {
 	return c.bundle != nil
 }
 
-// IsAdmin reports whether the currently authenticated user has administrator privileges.
-func (c *Client) IsAdmin() bool {
-	api := c.API()
-	return api != nil && api.IsAdmin
-}
-
 // Tunnels returns the client's current view.
 func (c *Client) Tunnels() []TunnelState {
 	c.mu.RLock()

@@ -29,7 +29,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
@@ -74,16 +73,6 @@ type Server struct {
 	token      string
 	log        *slog.Logger
 
-	// managed is set by an application that owns the window this interface is
-	// displayed in. Such an application moves the window itself, once it has
-	// checked that there is something to move it to, so the page must not
-	// also try: two navigations to the same place is one reload too many.
-	managed bool
-
-	// busy counts the service installs and removals in flight. It is what
-	// stops the application moving the window out from under one.
-	busy atomic.Int32
-
 	// prompts receives challenges the interface should show, and returns the
 	// answers a person gives it.
 	prompts *promptQueue
@@ -118,15 +107,6 @@ func (s *Server) Prompts() []PromptView { return s.prompts.pending() }
 // itself can never see.
 func (s *Server) AnswerPrompt(id, value string) error { return s.prompts.answer(id, value) }
 
-// Managed tells the interface that an application is displaying it and will
-// move that window itself when the engine changes hands.
-func (s *Server) Managed() { s.managed = true }
-
-// Busy reports whether the background service is being installed or removed
-// right now. The page doing it is the one that has to survive to say how it
-// went, so nothing else may navigate it away in the meantime.
-func (s *Server) Busy() bool { return s.busy.Load() > 0 }
-
 // Handler returns the routed handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -150,9 +130,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/gateway", s.auth(s.postGateway))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.putSettings))
 	mux.HandleFunc("GET /api/service", s.auth(s.getService))
-	mux.HandleFunc("POST /api/service/install", s.auth(s.postServiceInstall))
-	mux.HandleFunc("POST /api/service/uninstall", s.auth(s.postServiceUninstall))
-	mux.HandleFunc("POST /api/service/start", s.auth(s.postServiceStart))
 	mux.HandleFunc("GET /api/interfaces", s.auth(s.getInterfaces))
 	mux.HandleFunc("POST /api/bundle", s.auth(s.postBundle))
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))
@@ -161,10 +138,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/request-log", s.auth(s.getRequestLog))
 	mux.HandleFunc("PUT /api/request-log", s.auth(s.putRequestLog))
 	mux.HandleFunc("DELETE /api/request-log", s.auth(s.clearRequestLog))
-	mux.HandleFunc("GET /api/tunnels/{name}/logs", s.auth(s.getLogs))
-	mux.HandleFunc("POST /api/tunnels/{name}/start", s.auth(s.postTunnelStart))
-	mux.HandleFunc("POST /api/tunnels/{name}/stop", s.auth(s.postTunnelStop))
-	mux.HandleFunc("POST /api/tunnels/{name}/reconnect", s.auth(s.postReconnect))
 	mux.HandleFunc("POST /api/prompts/{id}", s.auth(s.postPromptAnswer))
 	mux.HandleFunc("DELETE /api/prompts/{id}", s.auth(s.deferPrompt))
 
@@ -223,7 +196,6 @@ type State struct {
 	RuleSetErrors map[string]string `json:"rule_set_errors,omitempty"`
 	Mode          string            `json:"mode"`
 	Version       string            `json:"version"`
-	IsAdmin       bool              `json:"is_admin"`
 }
 
 // NodeView is a node as the interface lists it: the node, and whether this
@@ -300,11 +272,9 @@ func (s *Server) state() State {
 
 	var tunnels []client.TunnelState
 	views := []TunnelView{}
-	var isAdmin bool
 	var proxyNow, autoNow string
 	var ruleSetErrors map[string]string
 	if c := s.ctl.Client(); c != nil {
-		isAdmin = c.IsAdmin()
 		tunnels = c.Tunnels()
 		proxyNow, autoNow = c.ProxyNow()
 		ruleSetErrors = c.RuleSetErrors()
@@ -358,7 +328,6 @@ func (s *Server) state() State {
 		RuleSetErrors: ruleSetErrors,
 		Mode:          cfg.EffectiveMode(),
 		Version:       version.Full(),
-		IsAdmin:       isAdmin,
 		Client: ClientView{
 			TUN:                  cfg.TUN.Enabled,
 			TUNStack:             cfg.TUN.Stack,
@@ -858,90 +827,6 @@ func (s *Server) clearRequestLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, s.requestLogView())
-}
-
-func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	tail := 200
-	if v := r.URL.Query().Get("tail"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 2000 {
-			tail = n
-		}
-	}
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "the enterprise gateway is not connected")
-		return
-	}
-	body, err := api.Logs(r.Context(), name, tail)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(body))
-}
-
-// postTunnelStart asks the server to dial one tunnel. Tunnels wait to be
-// asked: every attempt authenticates against a corporate gateway, and dialling
-// on a schedule of our own can lock an account while nobody is watching.
-func (s *Server) postTunnelStart(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "the enterprise gateway is not connected")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to start tunnels")
-		return
-	}
-	if err := api.StartTunnel(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-func (s *Server) postTunnelStop(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "the enterprise gateway is not connected")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to stop tunnels")
-		return
-	}
-	if err := api.StopTunnel(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-func (s *Server) postReconnect(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "the enterprise gateway is not connected")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to reconnect tunnels")
-		return
-	}
-	if err := api.Reconnect(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-// gatewayAPI is the attached gateway's control API, or nil.
-func (s *Server) gatewayAPI() *client.API {
-	if c := s.ctl.Client(); c != nil {
-		return c.API()
-	}
-	return nil
 }
 
 func (s *Server) postPromptAnswer(w http.ResponseWriter, r *http.Request) {

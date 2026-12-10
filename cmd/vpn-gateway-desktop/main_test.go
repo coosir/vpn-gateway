@@ -3,13 +3,13 @@
 package main
 
 import (
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
+	"github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
 
 func TestPickLanguage(t *testing.T) {
@@ -63,17 +63,20 @@ func TestDefaultConfigPathIsWritableByWhoeverOpensIt(t *testing.T) {
 	}
 }
 
-func newTestSession(t *testing.T) *client.Session {
-	t.Helper()
-	dir := t.TempDir()
-	return client.NewSession(filepath.Join(dir, "client.yaml"), slog.New(slog.DiscardHandler))
+// attached is a service that is installed, running and answering, in phase.
+func attached(phase client.Phase) connState {
+	return connState{
+		Service:   serviceInfo{Inspected: true, Supported: true, Installed: true, Running: true},
+		Reachable: true,
+		State:     ui.State{Session: client.SessionStatus{Phase: phase}},
+	}
 }
 
 func TestMenuOffersConnectWithNothingConfigured(t *testing.T) {
 	// With no gateway it is an ordinary proxy client, and that connects too:
 	// there is nothing to set up first. What it must not do is mention
 	// tunnels that do not exist.
-	v := buildView(sessionSnapshot(newTestSession(t)), translator("en"))
+	v := buildView(snapshotOf(attached(client.PhaseIdle)), translator("en"))
 	if v.Status != "Not connected" {
 		t.Errorf("status = %q", v.Status)
 	}
@@ -85,37 +88,79 @@ func TestMenuOffersConnectWithNothingConfigured(t *testing.T) {
 	}
 }
 
-func TestMenuOffersConnectOnceABundleExists(t *testing.T) {
-	s := newTestSession(t)
-	if err := s.ImportBundle(testBundleJSON); err != nil {
-		t.Fatal(err)
-	}
-
-	v := buildView(sessionSnapshot(s), translator("en"))
-	if !strings.Contains(v.Status, "Not connected") {
-		t.Errorf("status = %q", v.Status)
-	}
-	if !v.CanToggle || v.Action != "Connect" {
-		t.Errorf("action = %q, canToggle = %t", v.Action, v.CanToggle)
-	}
-	if v.Healthy {
-		t.Error("an idle session was shown as healthy")
-	}
-}
-
 func TestMenuIsChineseByDefault(t *testing.T) {
-	v := buildView(sessionSnapshot(newTestSession(t)), translator("zh"))
+	v := buildView(snapshotOf(attached(client.PhaseIdle)), translator("zh"))
 	if v.Status != "未连接" {
 		t.Errorf("status = %q", v.Status)
 	}
 }
 
-var testBundleJSON = []byte(`{
-  "version": 1,
-  "server": {"address": "vpn.example:443", "server_name": "vpn.example", "api_url": "http://vpn.example:8642"},
-  "api_token": "tok",
-  "tunnels": [{"name": "office", "password": "pw"}]
-}`)
+// Without a service there is nothing to connect: the engine is the service.
+// The menu says so and leaves putting it right to the window.
+func TestMenuSaysWhenThereIsNoService(t *testing.T) {
+	for name, st := range map[string]connState{
+		"not installed": {Service: serviceInfo{Inspected: true, Supported: true}},
+		"stopped":       {Service: serviceInfo{Inspected: true, Supported: true, Installed: true}},
+		"someone else's": {Service: serviceInfo{Inspected: true, Supported: true, Installed: true,
+			Running: true, Foreign: true}},
+	} {
+		v := buildView(snapshotOf(st), translator("en"))
+		if v.CanToggle {
+			t.Errorf("%s: connecting was offered with no service to do it", name)
+		}
+		if !strings.Contains(v.Status, "service") {
+			t.Errorf("%s: status = %q", name, v.Status)
+		}
+	}
+}
+
+// Before the service manager has been asked, nothing is known to be missing.
+func TestMenuClaimsNothingBeforeTheFirstLook(t *testing.T) {
+	v := buildView(snapshotOf(connState{}), translator("en"))
+	if v.CanToggle {
+		t.Error("connecting was offered before anything was known")
+	}
+	if strings.Contains(v.Status, "service") {
+		t.Errorf("a missing service was reported before looking: %q", v.Status)
+	}
+}
+
+// A service that is running and not answering still has its routes up;
+// offering to connect would be a button that goes nowhere.
+func TestMenuSaysWhenTheServiceStopsAnswering(t *testing.T) {
+	st := attached(client.PhaseConnected)
+	st.Reachable = false
+	v := buildView(snapshotOf(st), translator("en"))
+	if !strings.Contains(v.Status, "not answering") {
+		t.Errorf("status = %q", v.Status)
+	}
+	if v.CanToggle {
+		t.Error("connecting was offered against a service that cannot be reached")
+	}
+}
+
+func TestMenuShowsTheServicesTunnels(t *testing.T) {
+	st := attached(client.PhaseConnected)
+	st.State.Tunnels = []ui.TunnelView{
+		{Name: "office", Up: true, Wanted: true},
+		{Name: "lab", Up: false, Wanted: true},
+	}
+	snap := snapshotOf(st)
+	// Sorted, so the menu does not reorder itself between refreshes.
+	if len(snap.Tunnels) != 2 || snap.Tunnels[0].Name != "lab" {
+		t.Fatalf("tunnels = %+v", snap.Tunnels)
+	}
+	v := buildView(snap, translator("en"))
+	if !strings.Contains(v.Status, "1/2") {
+		t.Errorf("status = %q", v.Status)
+	}
+	if v.Healthy {
+		t.Error("a tunnel that is down was shown as healthy")
+	}
+	if v.Action != "Disconnect" {
+		t.Errorf("action = %q", v.Action)
+	}
+}
 
 func TestIconsetWritesIntoAFreshDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "icons")

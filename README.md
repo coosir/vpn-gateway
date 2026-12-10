@@ -55,9 +55,9 @@ Phases 0 to 2 are complete and verified end to end. What works today:
   client and is answered there
 - a local interface in Chinese and English: live tunnel state, rule editor
   with auto-rule visibility and toggles, a request viewer that shows which
-  rule carried each recent connection, container logs, and login prompts
-- a tray and native window around it for macOS (with background launchd
-  helper service for TUN mode), Windows, and Linux
+  rule carried each recent connection, and login prompts
+- a tray and window around it for macOS, Windows and Linux, which drive a
+  background service that runs the network
 
 Not built yet: privilege separation on the client (it currently needs
 elevation itself, see below). The iNode image is built from H3C's own
@@ -74,8 +74,9 @@ interface: http://127.0.0.1:8645/?token=…
 ```
 
 It shows which tunnels are up and what each one claims, edits routing rules
-and applies them without a restart, reads container logs from the server, and
-asks for verification codes when a gateway wants one.
+and applies them without a restart, and asks for verification codes when a
+gateway wants one. Starting and stopping tunnels and reading their logs are
+the server's: they are in its admin page, not here.
 
 Its request viewer lists recent connections the way a rule debugger does: the
 destination, the rule that matched, the tunnel, node or direct path that
@@ -99,18 +100,23 @@ make desktop      # the binary
 make app          # and a macOS .app bundle around it
 ```
 
-Then open it. It takes no arguments: it runs the client itself, opens on a
-setup screen, takes the bundle your server issued, and connects when told to.
-Everything after that — rules, settings, logs — is in the same window.
+Then open it. It takes no arguments: it opens on a setup screen, installs the
+background service, then shows the service's interface — the same page a
+browser would open — where it takes the bundle your server issued and
+connects when told to. Everything after that — rules, settings, requests — is
+in the same window.
 
-It is built on Wails. On macOS and Linux that needs CGO and the platform's
-webview libraries, so build it where it runs; on Windows the webview bindings
-are pure Go, so `make desktop GOOS=windows` cross-compiles.
+It is built on [mygo](https://github.com/egoist/mygo), which calls the
+platform's libraries without CGO and loads them at run time (WebView2 on
+Windows, WKWebView on macOS, GTK 4 and WebKitGTK 6.0 on Linux), so it builds
+with nothing installed, and `make windows` cross-compiles from anywhere. It
+needs Go 1.27.3 or later.
 
-It starts as a local proxy, which needs no privileges at all, so the rules can
-be proven before anything touches the routing table. Switching to a TUN
-interface in the settings takes over the whole machine and needs to be run
-with administrator rights.
+The network itself is run by a background service, not by the application.
+The first time it opens, the application asks to install that service, with
+one administrator prompt; from then on the service starts with the computer
+and the application is only its window and tray. Quitting the application
+leaves the connection exactly as it was.
 
 The tray shows which tunnels are up and goes to a broken ring the moment one
 is not. On macOS it lives in the menu bar and takes no Dock slot; closing the
@@ -338,19 +344,21 @@ platform. From the command line the client does that itself, so `run` needs
 `sudo` (or Administrator on Windows). `packaging/` has a systemd unit that
 grants only `CAP_NET_ADMIN` rather than running as root.
 
-An application opened from a launcher has no such option, so on macOS it
-installs a background service instead: **Settings → Background service →
-Install and hand over**. One authorisation prompt copies the client into
-`/Library/PrivilegedHelperTools`, writes a launchd daemon that runs it as root
-at boot, and starts it. Both then use the same configuration file, so nothing
-has to be set up twice.
+An application opened from a launcher has no such option, so on macOS and
+Windows it installs a background service, and that service is the only thing
+that ever runs the client. On first launch the window asks for it: one
+authorisation prompt copies the client into `/Library/PrivilegedHelperTools`
+(or `%LOCALAPPDATA%\VPNGateway` on Windows), registers it with launchd (or the
+Service Control Manager) to run as root (SYSTEM) at boot, and starts it. Both
+use the same configuration file, so nothing has to be set up twice.
 
-From that point the application is the service's front end rather than a
-client of its own: the window shows the service's interface and the menu bar
-reports its tunnels. Two engines would fight over one routing table, so the
-one in this application stops when the service takes over and starts again
-when the service is removed. Removing it is the same screen, and leaves the
-configuration where it is.
+The application never runs an engine of its own: it is the window and the
+tray, and drives the service through the interface the service serves. There
+is never a second engine to fight over the routing table, and nothing to hand
+over. When the installed service is a different version from the
+application, it offers to update it. The service's interface does not install
+or remove the service; *Uninstall background service…* in the tray menu
+removes it, after asking, and leaves the configuration where it is.
 
 The executable the service runs is copied somewhere only root can write. The
 configuration is not: it stays in the home directory of whoever authorised the

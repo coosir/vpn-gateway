@@ -49,7 +49,6 @@ func (s Snapshot) Up() bool {
 type API struct {
 	BaseURL string
 	Token   string
-	IsAdmin bool
 	HTTP    *http.Client
 }
 
@@ -89,10 +88,9 @@ func (a *API) Login(ctx context.Context, username, password string) error {
 		return fmt.Errorf("login failed (status %d): %s", res.StatusCode, strings.TrimSpace(string(b)))
 	}
 	var reply struct {
-		OK      bool   `json:"ok"`
-		Token   string `json:"token"`
-		IsAdmin bool   `json:"is_admin"`
-		Error   string `json:"error"`
+		OK    bool   `json:"ok"`
+		Token string `json:"token"`
+		Error string `json:"error"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&reply); err != nil {
 		return fmt.Errorf("the server's login reply could not be read: %w", err)
@@ -104,7 +102,6 @@ func (a *API) Login(ctx context.Context, username, password string) error {
 		return errors.New("the server accepted the credentials but issued no session token")
 	}
 	a.Token = reply.Token
-	a.IsAdmin = reply.IsAdmin
 	return nil
 }
 
@@ -155,52 +152,6 @@ func (a *API) Answer(ctx context.Context, tunnel string, ans contract.AuthAnswer
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return a.do(req, nil)
-}
-
-// Logs returns recent output from a tunnel's container.
-func (a *API) Logs(ctx context.Context, tunnel string, tail int) (string, error) {
-	req, err := a.request(ctx, http.MethodGet,
-		fmt.Sprintf("/api/v1/tunnels/%s/logs?tail=%d", tunnel, tail), nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := a.HTTP.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET tunnel logs: unexpected status %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	return string(body), err
-}
-
-// StartTunnel asks the server to dial one tunnel.
-func (a *API) StartTunnel(ctx context.Context, tunnel string) error {
-	req, err := a.request(ctx, http.MethodPost, "/api/v1/tunnels/"+tunnel+"/start", nil)
-	if err != nil {
-		return err
-	}
-	return a.do(req, nil)
-}
-
-// StopTunnel takes one tunnel down and leaves it down.
-func (a *API) StopTunnel(ctx context.Context, tunnel string) error {
-	req, err := a.request(ctx, http.MethodPost, "/api/v1/tunnels/"+tunnel+"/stop", nil)
-	if err != nil {
-		return err
-	}
-	return a.do(req, nil)
-}
-
-// Reconnect asks the server to redial a tunnel.
-func (a *API) Reconnect(ctx context.Context, tunnel string) error {
-	req, err := a.request(ctx, http.MethodPost, "/api/v1/tunnels/"+tunnel+"/reconnect", nil)
-	if err != nil {
-		return err
-	}
 	return a.do(req, nil)
 }
 

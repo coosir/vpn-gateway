@@ -382,18 +382,13 @@ func TestHandlersSayWhenNothingIsConnected(t *testing.T) {
 	// before there is one.
 	_, _, _, srv := testServer(t)
 	for _, path := range []string{
-		"/api/generated-config", "/api/tunnels/office/logs",
+		"/api/generated-config",
 	} {
 		resp := do(t, srv, http.MethodGet, path, "tok", "")
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusConflict {
 			t.Errorf("GET %s returned %d, want 409", path, resp.StatusCode)
 		}
-	}
-	resp := do(t, srv, http.MethodPost, "/api/tunnels/office/reconnect", "tok", "")
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusConflict {
-		t.Errorf("reconnect returned %d, want 409", resp.StatusCode)
 	}
 }
 

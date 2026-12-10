@@ -16,7 +16,7 @@
 #   cap_add: [NET_ADMIN]
 #   devices: ["/dev/net/tun"]
 
-FROM golang:1.26-alpine AS agent
+FROM golang:1.27-alpine AS agent
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

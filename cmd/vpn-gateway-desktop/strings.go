@@ -38,6 +38,37 @@ var trayStrings = map[string]map[string]string{
 		"signon.title": "%s — 单点登录",
 		"signon.done":  "登录完成，隧道正在连接。可以关闭这个窗口了。",
 		"signon.lost":  "登录结果没能送回客户端：%s",
+
+		"status.noservice": "后台服务未运行",
+		"tip.noservice":    "vpn-gateway — 后台服务未运行，打开窗口处理",
+
+		"service.outdated":        "后台服务版本为 %s，与本应用不一致，可能缺少部分功能。",
+		"service.upgrade":         "更新服务",
+		"service.later":           "以后再说",
+		"service.outdated.detail": "本应用版本为 %s。更新需要输入一次管理员密码。",
+
+		"lang": "zh",
+
+		"uninstall":         "卸载后台服务…",
+		"uninstall.confirm": "卸载后台服务？",
+		"uninstall.detail":  "隧道和路由会随服务一起停止，直到再次安装服务前都不会有流量经过。配置文件会保留。",
+		"uninstall.button":  "卸载",
+		"cancel":            "取消",
+
+		"setup.looking.title":      "正在查找后台服务…",
+		"setup.unsupported.title":  "等待后台服务",
+		"setup.unsupported.detail": "本平台上由系统启动后台服务（如 systemd 的 vpn-gateway 单元）。服务运行并开启界面后，这里会自动连上。",
+		"setup.install.title":      "安装后台服务",
+		"setup.install.detail":     "网络由后台服务负责：创建 TUN 网卡、修改路由、保持连接，开机自动运行。安装时需要输入一次管理员密码。",
+		"setup.install.button":     "安装并启动",
+		"setup.foreign.title":      "后台服务属于另一份配置",
+		"setup.foreign.detail":     "已安装的后台服务运行的是另一份配置文件。重新安装后，它将改为运行这个应用的配置。",
+		"setup.start.title":        "后台服务已停止",
+		"setup.start.detail":       "后台服务已安装但没有运行，启动后即可连接。",
+		"setup.start.button":       "启动服务",
+		"setup.waiting.title":      "正在连接后台服务…",
+		"setup.waiting.detail":     "服务已在运行，正在等它的界面响应。",
+		"setup.busy":               "请稍候…",
 	},
 	"en": {
 		"title":       "vpn-gateway",
@@ -70,6 +101,37 @@ var trayStrings = map[string]map[string]string{
 		"signon.title": "%s — sign in",
 		"signon.done":  "Signed in. The tunnel is connecting; you can close this window.",
 		"signon.lost":  "The sign-on could not be handed back to the client: %s",
+
+		"status.noservice": "The background service is not running",
+		"tip.noservice":    "vpn-gateway — the background service is not running; open the window",
+
+		"service.outdated":        "The background service is version %s, which does not match this application. Some features may be missing.",
+		"service.upgrade":         "Update service",
+		"service.later":           "Not now",
+		"service.outdated.detail": "This application is version %s. Updating asks for an administrator password once.",
+
+		"lang": "en",
+
+		"uninstall":         "Uninstall background service…",
+		"uninstall.confirm": "Uninstall the background service?",
+		"uninstall.detail":  "The tunnels and routes stop with it, and nothing carries traffic until the service is installed again. The configuration is kept.",
+		"uninstall.button":  "Uninstall",
+		"cancel":            "Cancel",
+
+		"setup.looking.title":      "Looking for the background service…",
+		"setup.unsupported.title":  "Waiting for the background service",
+		"setup.unsupported.detail": "On this platform the system starts the background service (for example the vpn-gateway systemd unit). Once it runs with its interface on, this connects by itself.",
+		"setup.install.title":      "Install the background service",
+		"setup.install.detail":     "The background service runs the network: it brings up the TUN interface, changes the routes and keeps the connection, and starts with the computer. Installing it asks for an administrator password once.",
+		"setup.install.button":     "Install and start",
+		"setup.foreign.title":      "The background service belongs to another configuration",
+		"setup.foreign.detail":     "The installed service runs a different configuration file. Installing it again makes it run this application's configuration.",
+		"setup.start.title":        "The background service is stopped",
+		"setup.start.detail":       "The service is installed but not running. Start it to connect.",
+		"setup.start.button":       "Start service",
+		"setup.waiting.title":      "Connecting to the background service…",
+		"setup.waiting.detail":     "The service is running; waiting for its interface to answer.",
+		"setup.busy":               "Please wait…",
 	},
 }
 
