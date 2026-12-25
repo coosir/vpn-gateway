@@ -10,26 +10,39 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
+	vgui "github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
 )
 
-// The console's panes, by id. Tunnels themselves -- starting, stopping,
-// reconnecting, their logs and the rules that route into them -- are run from
-// the server's admin panel, so none of that is here.
+// The console's panes, by id.
 const (
 	paneHome     = "home"
-	paneNodes    = "nodes"
+	paneTunnels  = "tunnels"
 	paneRules    = "rules"
-	paneGateway  = "gateway"
-	paneRequests = "requests"
+	paneLogs     = "logs"
 	paneSettings = "settings"
+	paneConfig   = "config"
+	paneGateway  = "gateway"
 )
+
+// paneShown reports whether a pane is there to go to: the tunnels, their
+// rules and what they compile to mean nothing until there is a gateway, and
+// the logs only to an administrator.
+func paneShown(st vgui.State, id string) bool {
+	switch id {
+	case paneLogs:
+		return st.Session.Gateway.Configured && st.IsAdmin
+	case paneTunnels, paneRules, paneConfig:
+		return st.Session.Gateway.Configured
+	}
+	return true
+}
 
 // topBar is the brand, the connection's pill, and the language and theme
 // buttons.
 func topBar(cx *core.Scope, state *core.Signal[*connState], prefs *uiPrefs) core.Node {
 	t := prefs.t
-	phase := func() client.Phase { return shownPhase(state.Get().State) }
+	phase := func() client.Phase { return phaseOf(state.Get().State) }
 	attached := func() bool { return state.Get().ready() }
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -123,18 +136,22 @@ func barButton(cx *core.Scope, iconName string, text, name func() string, testID
 // panes beside the pane showing.
 func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs *uiPrefs) core.Node {
 	k := &ctl{
-		app:     cx,
-		state:   state,
-		conn:    c,
-		t:       prefs.t,
-		ui:      prefs,
-		pane:    core.NewSignal(cx, paneHome),
-		alert:   core.NewSignal(cx, note{}),
-		latency: core.NewSignalFunc(cx, map[string]int{}, func(a, b map[string]int) bool { return false }),
-		width:   core.NewSignal(cx, core.Points(0)),
+		app:    cx,
+		state:  state,
+		conn:   c,
+		t:      prefs.t,
+		ui:     prefs,
+		pane:   core.NewSignal(cx, paneHome),
+		alert:  core.NewSignal(cx, note{}),
+		logsOf: core.NewSignal(cx, ""),
 	}
 	// What went wrong on one pane is not news on the next.
 	cx.Effect(func() { k.pane.Get(); k.alert.Set(note{}) })
+	cx.Effect(func() {
+		if !paneShown(k.st(), k.pane.Get()) {
+			k.pane.Set(paneHome)
+		}
+	})
 	importBeside(cx, k)
 
 	paneOf := func(id string, build func(cx *core.Scope, k *ctl) []core.Node) core.Node {
@@ -153,16 +170,16 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 	}
 
 	return core.View{Style: core.Style{FlexGrow: 1, Direction: core.Row, MinHeight: core.Pt(0)},
-		OnLayout: func(b core.Bounds) { k.width.Set(b.Size.Width) },
 		Children: []core.Node{
 			rail(cx, k),
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 				paneOf(paneHome, homePane),
-				paneOf(paneNodes, nodesPane),
+				paneOf(paneTunnels, tunnelsPane),
 				paneOf(paneRules, rulesPane),
-				paneOf(paneGateway, gatewayPane),
-				paneOf(paneRequests, requestsPane),
+				paneOf(paneLogs, logsPane),
 				paneOf(paneSettings, settingsPane),
+				paneOf(paneConfig, configPane),
+				paneOf(paneGateway, gatewayPane),
 			}},
 			promptDialog(cx, k),
 		}}
@@ -172,13 +189,13 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 // them.
 func rail(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
-	group := func(text func() string, extra ...core.Node) core.Node {
+	group := func(text func() string) core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-			Padding: core.Edges{Top: 8, Bottom: 4, Left: 12, Right: 12}}, Children: append([]core.Node{
+			Padding: core.Edges{Top: 8, Bottom: 4, Left: 12, Right: 12}}, Children: []core.Node{
 			label(cx, text, func(p palette) core.Style {
 				return core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: p.faint}
 			}),
-		}, extra...)}
+		}}
 	}
 	item := func(id, iconName, textKey string, count func() int) core.Node {
 		current := func() bool { return k.pane.Get() == id }
@@ -187,14 +204,14 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 				p := pal(cx)
 				s := core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: p.dim}
 				if current() {
-					s.Color = p.onAccent
+					s.Color = p.accent
 				}
 				return s
 			}},
 			growing(label(cx, func() string { return t(textKey) }, func(p palette) core.Style {
 				s := core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.dim}
 				if current() {
-					s.Color = p.onAccent
+					s.Color = p.accent
 				}
 				return s
 			})),
@@ -205,19 +222,19 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 					p := pal(cx)
 					s := core.Style{Padding: core.Edges{Top: 1, Bottom: 1, Left: 6, Right: 6}, CornerRadius: 10, Background: p.pressed}
 					if current() {
-						s.Background = p.accentPressed
+						s.Background = p.tintFirm
 					}
 					return s
 				}, Children: []core.Node{label(cx, func() string { return strconv.Itoa(count()) }, func(p palette) core.Style {
 					s := core.Style{FontSize: 11, FontFamily: mono, Color: p.dim}
 					if current() {
-						s.Color = p.onAccent
+						s.Color = p.onTintFirm
 					}
 					return s
 				})}}
 			}})
 		}
-		return core.View{
+		tab := core.View{
 			Role: core.RoleTab, Selected: current, LabelFunc: func() string { return t(textKey) }, TestID: "nav-" + id,
 			Focusable: func() bool { return true },
 			OnPress:   func(core.PressEvent) { k.pane.Set(id) },
@@ -227,45 +244,37 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 					MinHeight: core.Pt(34), Padding: core.Edges{Left: 12, Right: 12}, CornerRadius: radius, Cursor: core.CursorPointer,
 					Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 				if current() {
-					s.Background, s.Active = p.accent, nil
+					s.Background, s.Active = p.tint, nil
 				}
 				return s
 			},
 			Children: children,
 		}
+		return core.Show{When: func() bool { return paneShown(k.st(), id) }, Then: func(cx *core.Scope) core.Node { return tab }}
 	}
 
-	gwDot := core.View{StyleFunc: func() core.Style {
-		p := pal(cx)
-		c := p.faint
-		switch gatewayPhase(k.st().Session.Gateway) {
-		case "connected":
-			c = p.live
-		case "connecting":
-			c = p.amber
-		case "failed":
-			c = p.down
+	onOrOff := func(v bool) string {
+		if v {
+			return t("on")
 		}
-		return core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 3.5, Background: c}
-	}}
-
+		return t("off")
+	}
 	meta := func() string {
 		st := k.st()
-		mode := st.Mode
-		if mode == "" {
-			mode = client.ModeRule
+		var bits []string
+		if u := st.Session.Gateway.Username; u != "" {
+			bits = append(bits, t("gw.user")+": "+u)
 		}
-		bits := []string{
-			t("mode.title") + ": " + t("mode."+mode),
-			t("home.statProxy") + ": " + proxyLabel(t, st),
+		switch d := st.Client.DNSDefault; d {
+		case "":
+		case "local":
+			bits = append(bits, "DNS: "+t("dns.system"))
+		default:
+			bits = append(bits, "DNS: "+d)
 		}
-		if g := st.Session.Gateway; g.Configured {
-			bits = append(bits, t("gw.title")+": "+t("gw."+gatewayPhase(g)))
-		}
-		if st.Client.DNSDefault != "" {
-			bits = append(bits, "DNS: "+st.Client.DNSDefault)
-		}
-		return strings.Join(bits, "\n")
+		return strings.Join(append(bits,
+			t("settings.autoroutes")+": "+onOrOff(st.Client.AutoRoutes),
+			t("settings.autodomains")+": "+onOrOff(st.Client.AutoDomains)), "\n")
 	}
 
 	return core.View{
@@ -279,15 +288,18 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 				Children: []core.Node{
 					group(func() string { return t("nav.overviewGroup") }),
 					item(paneHome, "home", "nav.home", nil),
-					group(func() string { return t("nav.proxyGroup") }),
-					item(paneNodes, "nodes", "nav.nodes", func() int { return len(k.st().AllNodes) }),
-					item(paneRules, "rules", "nav.proxyRules", func() int { return len(k.st().ProxyRules) }),
-					group(func() string { return t("nav.gatewayGroup") }, gwDot),
-					item(paneGateway, "gateway", "nav.gateway", nil),
-					group(func() string { return t("nav.monitorGroup") }),
-					item(paneRequests, "requests", "nav.requests", nil),
+					// A heading with nothing under it, before there is a gateway,
+					// is not shown.
+					core.Show{When: func() bool { return paneShown(k.st(), paneTunnels) }, Then: func(cx *core.Scope) core.Node {
+						return group(func() string { return t("nav.manageGroup") })
+					}},
+					item(paneTunnels, "tunnels", "nav.tunnels", func() int { return len(k.st().Tunnels) }),
+					item(paneRules, "rules", "nav.rules", func() int { return len(k.st().Rules) }),
 					group(func() string { return t("nav.systemGroup") }),
+					item(paneLogs, "logs", "nav.logs", nil),
 					item(paneSettings, "settings", "nav.settings", nil),
+					item(paneConfig, "config", "nav.config", nil),
+					item(paneGateway, "gateway", "nav.gateway", nil),
 					core.View{StyleFunc: func() core.Style {
 						return core.Style{Height: core.Pt(1), Background: pal(cx).hair, Margin: core.Edges{Top: 10, Bottom: 10, Left: 8, Right: 8}}
 					}},

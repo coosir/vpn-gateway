@@ -60,8 +60,10 @@ func (f *fakeService) handler() http.Handler {
 			f.state.Session.Phase = client.PhaseConnected
 			raw, _ = json.Marshal(f.state)
 			fmt.Fprintf(w, "data: %s\n\n", raw)
-		case key == "POST /api/nodes/ping":
-			json.NewEncoder(w).Encode(map[string]any{"latencies": map[string]int{"node-a": 42}})
+		case strings.HasSuffix(key, "/logs"):
+			fmt.Fprintf(w, "the log of %s\n", strings.Split(r.URL.Path, "/")[3])
+		case key == "GET /api/generated-config":
+			io.WriteString(w, `{"outbounds":[]}`)
 		case f.refuse != "" && r.Method != http.MethodGet:
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{"error": f.refuse})
@@ -90,8 +92,9 @@ func TestEveryRequestCarriesTheToken(t *testing.T) {
 	for _, call := range []func() error{
 		func() error { _, err := a.State(ctx); return err },
 		func() error { return a.Connect(ctx) },
-		func() error { return a.SetMode(ctx, client.ModeGlobal) },
-		func() error { return a.SelectNode(ctx, client.TargetAuto) },
+		func() error { return a.Tunnel(ctx, "office", tunnelStart) },
+		func() error { _, err := a.Logs(ctx, "office", 10); return err },
+		func() error { _, err := a.GeneratedConfig(ctx); return err },
 		func() error { return a.ImportBundle(ctx, []byte(`{}`)) },
 		func() error { return a.Answer(ctx, "p1", "123456") },
 	} {
@@ -110,9 +113,9 @@ func TestTheServiceSaysWhyItRefused(t *testing.T) {
 	// The service writes its refusals for people to read, and that sentence
 	// is what the window shows -- not a status code.
 	f, a := testAPI(t, ui.State{})
-	f.refuse = "mode must be rule, global or direct"
-	err := a.SetMode(context.Background(), "sideways")
-	if err == nil || err.Error() != "mode must be rule, global or direct" {
+	f.refuse = "rule 1: no such tunnel"
+	err := a.SetRules(context.Background(), []client.Rule{{Tunnel: "gone"}})
+	if err == nil || err.Error() != "rule 1: no such tunnel" {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -127,15 +130,12 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 		key  string
 		body string
 	}{
-		{func() error { return a.SelectNode(ctx, "node-a") }, "POST /api/nodes/select", `{"id":"node-a"}`},
-		{func() error { return a.SetGateway(ctx, false) }, "POST /api/gateway", `{"enabled":false}`},
+		{func() error { return a.Tunnel(ctx, "office", tunnelReconnect) }, "POST /api/tunnels/office/reconnect", ""},
 		{func() error { return a.SignIn(ctx, "gw", "bob", "pw") }, "POST /api/gateway/login", `{"address":"gw","password":"pw","username":"bob"}`},
 		{func() error { return a.SignOut(ctx) }, "POST /api/gateway/logout", ""},
 		{func() error { return a.ChangePassword(ctx, "a", "b") }, "PUT /api/gateway/password", `{"current_password":"a","new_password":"b"}`},
-		{func() error { return a.AddNode(ctx, "ss://x") }, "POST /api/nodes", `{"url":"ss://x"}`},
-		{func() error { return a.DeleteNode(ctx, "a/b") }, "DELETE /api/nodes/a/b", ""},
 		{func() error { return a.Defer(ctx, "p1") }, "DELETE /api/prompts/p1", ""},
-		{func() error { return a.SetProxyRules(ctx, nil) }, "PUT /api/proxy-rules", `[]`},
+		{func() error { return a.SetRules(ctx, nil) }, "PUT /api/rules", `[]`},
 		{func() error {
 			return a.SetSettings(ctx, settingsPatch{TUN: &tunPatch{Enabled: &on, Stack: &stack}})
 		}, "PUT /api/settings", `{"tun":{"enabled":true,"stack":"gvisor"}}`},
@@ -154,17 +154,6 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 		if c.body != "" && strings.TrimSpace(got) != c.body {
 			t.Errorf("%s sent %s, want %s", c.key, got, c.body)
 		}
-	}
-}
-
-func TestLatencyComesBackByNode(t *testing.T) {
-	_, a := testAPI(t, ui.State{})
-	got, err := a.Ping(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["node-a"] != 42 {
-		t.Errorf("latencies = %v", got)
 	}
 }
 

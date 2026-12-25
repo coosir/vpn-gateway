@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,9 +32,8 @@ type api struct {
 	base  string
 	token string
 	// http is for requests that answer at once. Some do not: connecting
-	// waits for the gateway, a subscription is fetched from the internet,
-	// and latency tests dial every node, so each call names its own deadline
-	// through its context instead of a client-wide timeout cutting it short.
+	// waits for the gateway, so each call names its own deadline through its
+	// context instead of a client-wide timeout cutting it short.
 	http *http.Client
 }
 
@@ -154,7 +154,7 @@ func (a *api) Watch(ctx context.Context, fn func(ui.State)) error {
 // the service's keepalives and carry nothing.
 func readEvents(r io.Reader, fn func(ui.State)) error {
 	sc := bufio.NewScanner(r)
-	// A state carries every node of every subscription, which outgrows the
+	// A state carries every route of every tunnel, which outgrows the
 	// scanner's default line.
 	sc.Buffer(make([]byte, 0, 64<<10), 16<<20)
 	var data strings.Builder
@@ -198,100 +198,72 @@ func (a *api) Disconnect(ctx context.Context) error {
 	return a.do(ctx, http.MethodPost, "/api/disconnect", nil, nil)
 }
 
-// SetMode chooses how traffic is routed: rule, global or direct.
-func (a *api) SetMode(ctx context.Context, mode string) error {
-	return a.do(ctx, http.MethodPost, "/api/mode", map[string]string{"mode": mode}, nil)
-}
-
-// SelectNode picks what the proxy group sends through: client.TargetAuto,
-// client.TargetDirect or one node's id.
-func (a *api) SelectNode(ctx context.Context, id string) error {
-	return a.do(ctx, http.MethodPost, "/api/nodes/select", map[string]string{"id": id}, nil)
-}
-
-// Ping measures every node, or one when id is set, in milliseconds. A node
-// that could not be reached is missing from the answer or reported as zero.
-func (a *api) Ping(ctx context.Context, id string) (map[string]int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	var out struct {
-		Latencies map[string]int `json:"latencies"`
-	}
-	var in any
-	if id != "" {
-		in = map[string]string{"id": id}
-	}
-	err := a.do(ctx, http.MethodPost, "/api/nodes/ping", in, &out)
-	return out.Latencies, err
-}
-
-// AddNode adds a node from a share link (ss://, vmess://, trojan://, ...).
-func (a *api) AddNode(ctx context.Context, link string) error {
-	return a.do(ctx, http.MethodPost, "/api/nodes", map[string]string{"url": link}, nil)
-}
-
-// AddNodeFields adds a node described field by field, as the node form
-// writes it.
-func (a *api) AddNodeFields(ctx context.Context, node map[string]any) error {
-	return a.do(ctx, http.MethodPost, "/api/nodes", map[string]any{"node": node}, nil)
-}
-
-// EditNode replaces a node added by hand.
-func (a *api) EditNode(ctx context.Context, id string, node map[string]any) error {
-	return a.do(ctx, http.MethodPut, "/api/nodes/"+url.PathEscape(id), node, nil)
-}
-
-func (a *api) DeleteNode(ctx context.Context, id string) error {
-	return a.do(ctx, http.MethodDelete, "/api/nodes/"+url.PathEscape(id), nil, nil)
-}
-
-// subscriptionRequest is what adding a subscription sends.
-type subscriptionRequest struct {
-	Name        string `json:"name,omitempty"`
-	URL         string `json:"url"`
-	AutoUpdate  bool   `json:"auto_update"`
-	UpdateHours int    `json:"update_hours,omitempty"`
-}
-
-// AddSubscription fetches a subscription and keeps its nodes. The service
-// downloads it before answering.
-func (a *api) AddSubscription(ctx context.Context, sub subscriptionRequest) error {
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	return a.do(ctx, http.MethodPost, "/api/subscriptions", sub, nil)
-}
-
-// EditSubscription changes a subscription's name, address and schedule.
-func (a *api) EditSubscription(ctx context.Context, id string, sub subscriptionRequest) error {
-	return a.do(ctx, http.MethodPut, "/api/subscriptions/"+url.PathEscape(id), sub, nil)
-}
-
-func (a *api) UpdateSubscription(ctx context.Context, id string) error {
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	return a.do(ctx, http.MethodPost, "/api/subscriptions/"+url.PathEscape(id)+"/update", nil, nil)
-}
-
-func (a *api) DeleteSubscription(ctx context.Context, id string) error {
-	return a.do(ctx, http.MethodDelete, "/api/subscriptions/"+url.PathEscape(id), nil, nil)
-}
-
-// SetProxyRules replaces the proxy rules, in order. The service validates
-// them and applies them at once.
-func (a *api) SetProxyRules(ctx context.Context, rules []client.Rule) error {
+// SetRules replaces the routing rules, in order. The ones tunnels hand down go
+// along marked as such: the service keeps only which of them are off.
+func (a *api) SetRules(ctx context.Context, rules []client.Rule) error {
 	if rules == nil {
 		rules = []client.Rule{}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return a.do(ctx, http.MethodPut, "/api/proxy-rules", rules, nil)
+	return a.do(ctx, http.MethodPut, "/api/rules", rules, nil)
 }
 
-// SetGateway turns the enterprise gateway on or off without forgetting it.
-func (a *api) SetGateway(ctx context.Context, on bool) error {
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+// What can be asked of one tunnel. The gateway takes these from an
+// administrator only.
+const (
+	tunnelStart     = "start"
+	tunnelStop      = "stop"
+	tunnelReconnect = "reconnect"
+)
+
+// Tunnel asks the gateway to start, stop or reconnect a tunnel.
+func (a *api) Tunnel(ctx context.Context, name, what string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return a.do(ctx, http.MethodPost, "/api/gateway", map[string]bool{"enabled": on}, nil)
+	return a.do(ctx, http.MethodPost, "/api/tunnels/"+url.PathEscape(name)+"/"+what, nil, nil)
+}
+
+// Logs is the end of a tunnel's log, tail lines of it.
+func (a *api) Logs(ctx context.Context, name string, tail int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	raw, err := a.read(ctx, "/api/tunnels/"+url.PathEscape(name)+"/logs?tail="+strconv.Itoa(tail))
+	return string(raw), err
+}
+
+// GeneratedConfig is the configuration the routing engine is running, as
+// indented JSON.
+func (a *api) GeneratedConfig(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	raw, err := a.read(ctx, "/api/generated-config")
+	if err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		return "", fmt.Errorf("the service sent a configuration that does not parse: %w", err)
+	}
+	return out.String(), nil
+}
+
+// read is do for an answer that is not decoded.
+func (a *api) read(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return nil, answerError(resp)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 }
 
 // SignIn signs in to the gateway at address, the one configured when it is
@@ -345,7 +317,6 @@ type settingsPatch struct {
 	TUN         *tunPatch           `json:"tun,omitempty"`
 	Proxy       *client.ProxyConfig `json:"proxy,omitempty"`
 	DNSDefault  *string             `json:"dns_default,omitempty"`
-	DNSRemote   *string             `json:"dns_remote,omitempty"`
 	OnFailure   *string             `json:"on_failure,omitempty"`
 	AutoRoutes  *bool               `json:"auto_routes,omitempty"`
 	AutoDomains *bool               `json:"auto_domains,omitempty"`
@@ -377,20 +348,6 @@ func (a *api) Interfaces(ctx context.Context) ([]networkInterface, error) {
 	var out []networkInterface
 	err := a.do(ctx, http.MethodGet, "/api/interfaces", nil, &out)
 	return out, err
-}
-
-func (a *api) RequestLog(ctx context.Context) (ui.RequestLogView, error) {
-	var out ui.RequestLogView
-	err := a.do(ctx, http.MethodGet, "/api/request-log", nil, &out)
-	return out, err
-}
-
-func (a *api) SetRequestLog(ctx context.Context, on bool) error {
-	return a.do(ctx, http.MethodPut, "/api/request-log", map[string]bool{"enabled": on}, nil)
-}
-
-func (a *api) ClearRequestLog(ctx context.Context) error {
-	return a.do(ctx, http.MethodDelete, "/api/request-log", nil, nil)
 }
 
 // Answer gives the gateway what a person typed, or the cookie a sign-on

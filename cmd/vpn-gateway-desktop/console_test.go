@@ -65,59 +65,146 @@ func (f *fakeService) sent(t *testing.T, app *nsgotest.App, key string) string {
 
 func someState() vgui.State {
 	var st vgui.State
-	st.Mode = client.ModeRule
 	st.Session.Phase = client.PhaseConnected
 	st.Session.ServerName = "corp"
-	st.AllNodes = []vgui.NodeView{
-		{CustomNode: client.CustomNode{ID: "a", Name: "Tokyo", Type: "trojan", Server: "t.example", Port: 443}},
+	st.Session.Gateway = client.GatewayStatus{Configured: true, APIURL: "http://gw:8642", SignedIn: true, Username: "bob"}
+	st.Tunnels = []vgui.TunnelView{
+		{Name: "lab", Wanted: true, UDP: true},
+		{Name: "office", Wanted: true, Up: true, UDP: true, Routes: []string{"10.8.0.0/16"}, DNS: []string{"10.8.0.1"}},
+	}
+	st.Rules = []client.Rule{
+		{Domain: []string{"git.example.com"}, ProcessName: []string{"git"}, Tunnel: "office"},
+		{IPCIDR: []string{"10.8.0.0/16"}, Tunnel: "office", Auto: true},
 	}
 	return st
 }
 
-func TestTheHomePageDisconnects(t *testing.T) {
-	tc, f := startAttached(t, "en", someState())
-	tc.app.WaitFor("text:Traffic Routing Mode", time.Second)
+func (f *fakeService) wasSent(key string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.bodies[key]
+	return ok
+}
+
+func TestTheMainButtonDoesWhatTheConnectionNeeds(t *testing.T) {
+	st := someState()
+	tc, f := startAttached(t, "en", st)
+	tc.app.WaitFor("text:1 / 2", time.Second)
+	tc.app.WaitFor("role:button Disconnect", time.Second)
+	tc.app.Press("id:home-toggle")
+	f.sent(t, tc.app, "POST /api/disconnect")
+
+	st.Session.Phase = client.PhaseIdle
+	tc, f = startAttached(t, "en", st)
+	tc.app.WaitFor("role:button Connect", time.Second)
+	tc.app.Press("id:home-toggle")
+	f.sent(t, tc.app, "POST /api/connect")
+
+	// Connecting for the first time has nothing to call off; a connection
+	// that was lost is tried again until somebody does.
+	st.Session.Phase = client.PhaseConnecting
+	tc, _ = startAttached(t, "en", st)
+	tc.app.WaitFor("id:home-toggle", time.Second)
+	if tc.app.Enabled("id:home-toggle") {
+		t.Error("the button can be pressed while connecting")
+	}
+	st.Session.LastError = "the server is away"
+	tc, f = startAttached(t, "en", st)
+	tc.app.WaitFor("text:the server is away", time.Second)
 	tc.app.Press("id:home-toggle")
 	f.sent(t, tc.app, "POST /api/disconnect")
 }
 
-func TestAModeCardSetsTheMode(t *testing.T) {
-	tc, f := startAttached(t, "en", someState())
-	tc.app.Press("id:mode-global")
-	if body := f.sent(t, tc.app, "POST /api/mode"); !strings.Contains(body, client.ModeGlobal) {
-		t.Errorf("mode %s", body)
+func TestConnectingWithNobodySignedInLeadsToSigningIn(t *testing.T) {
+	for name, st := range map[string]vgui.State{
+		"no gateway": {Session: client.SessionStatus{Phase: client.PhaseSetup}},
+		"signed out": {Session: client.SessionStatus{Phase: client.PhaseIdle, Gateway: client.GatewayStatus{Configured: true}}},
+		"dropped":    {Session: client.SessionStatus{Phase: client.PhaseFailed, Gateway: client.GatewayStatus{Configured: true}}},
+	} {
+		tc, f := startAttached(t, "en", st)
+		tc.app.Press("id:home-toggle")
+		tc.app.WaitFor("id:gateway-username", time.Second)
+		if f.wasSent("POST /api/connect") {
+			t.Errorf("%s: it tried to connect", name)
+		}
 	}
 }
 
-func TestChoosingANodeTellsTheService(t *testing.T) {
-	tc, f := startAttached(t, "en", someState())
-	tc.app.Press("id:nav-nodes")
-	tc.app.WaitFor("text:Tokyo", time.Second)
-	tc.app.Press("id:node-a")
-	if body := f.sent(t, tc.app, "POST /api/nodes/select"); !strings.Contains(body, `"a"`) {
-		t.Errorf("selected %s", body)
+// Nothing about tunnels is there to go to without a gateway, and their logs
+// only for an administrator.
+func TestThePanesFollowWhatThereIsToShow(t *testing.T) {
+	st := someState()
+	has := func(st vgui.State, id string) bool {
+		tc, _ := startAttached(t, "en", st)
+		tc.app.WaitFor("id:nav-gateway", time.Second)
+		return tc.app.Exists("id:nav-" + id)
+	}
+	if !has(st, paneTunnels) || !has(st, paneRules) || !has(st, paneConfig) || has(st, paneLogs) {
+		t.Error("a user sees the wrong panes")
+	}
+	st.IsAdmin = true
+	if !has(st, paneLogs) {
+		t.Error("an administrator does not see the logs")
+	}
+	if bare := (vgui.State{}); has(bare, paneTunnels) || has(bare, paneRules) || has(bare, paneConfig) || !has(bare, paneSettings) {
+		t.Error("the wrong panes without a gateway")
 	}
 }
 
-func TestARuleIsAppliedOnlyWhenAsked(t *testing.T) {
+func TestSwitchingARuleOffSendsThemAll(t *testing.T) {
 	tc, f := startAttached(t, "en", someState())
 	tc.app.Press("id:nav-rules")
-	tc.app.Press("id:rules-add")
-	tc.app.WaitFor("id:rule-value", time.Second)
-	tc.app.Type("id:rule-value", "example.com")
-
-	f.mu.Lock()
-	_, early := f.bodies["PUT /api/proxy-rules"]
-	f.mu.Unlock()
-	if early {
-		t.Fatal("the rule was sent before Apply")
-	}
-	tc.app.Press("id:rules-apply")
-	body := f.sent(t, tc.app, "PUT /api/proxy-rules")
+	tc.app.WaitFor("text:git.example.com", time.Second)
+	tc.app.Press("id:rule-toggle >> nth=1")
 	var rules []client.Rule
-	if err := json.Unmarshal([]byte(body), &rules); err != nil || len(rules) != 1 ||
-		len(rules[0].DomainSuffix) != 1 || rules[0].DomainSuffix[0] != "example.com" || rules[0].Outbound != client.TargetProxy {
-		t.Errorf("applied %s (%v)", body, err)
+	if err := json.Unmarshal([]byte(f.sent(t, tc.app, "PUT /api/rules")), &rules); err != nil || len(rules) != 2 {
+		t.Fatalf("sent %+v (%v)", rules, err)
+	}
+	// Whatever else a rule matches on goes back with it.
+	if rules[0].Disabled || len(rules[0].ProcessName) != 1 || !rules[1].Disabled || !rules[1].Auto {
+		t.Errorf("sent %+v", rules)
+	}
+}
+
+func TestOnlyAnAdministratorRunsTunnels(t *testing.T) {
+	st := someState()
+	tc, _ := startAttached(t, "en", st)
+	tc.app.Press("id:nav-tunnels")
+	tc.app.WaitFor("text:10.8.0.0/16", time.Second)
+	if tc.app.Exists("id:tunnel-stop") {
+		t.Error("a user is offered to stop a tunnel")
+	}
+
+	st.IsAdmin = true
+	tc, f := startAttached(t, "en", st)
+	tc.app.Press("id:nav-tunnels")
+	tc.app.WaitFor("id:tunnel-stop >> nth=1", time.Second)
+	tc.app.Press("id:tunnel-stop >> nth=1")
+	f.sent(t, tc.app, "POST /api/tunnels/office/stop")
+	tc.app.Press("id:tunnel-logs >> nth=1")
+	tc.app.WaitFor("text:the log of office", 2*time.Second)
+	tc.app.Press("id:logs-reconnect")
+	f.sent(t, tc.app, "POST /api/tunnels/office/reconnect")
+}
+
+func TestTheGeneratedConfigurationIsShown(t *testing.T) {
+	tc, _ := startAttached(t, "en", someState())
+	tc.app.Press("id:nav-config")
+	tc.app.WaitFor("text:{\n  \"outbounds\": []\n}", 2*time.Second)
+}
+
+func TestSettingsSaveWhatHappensWhenATunnelIsDown(t *testing.T) {
+	tc, f := startAttached(t, "en", someState())
+	tc.app.Press("id:nav-settings")
+	tc.app.WaitFor("id:settings-autoroutes", time.Second)
+	tc.app.Press("id:settings-autoroutes")
+	tc.app.Press("id:settings-save")
+	var got settingsPatch
+	if err := json.Unmarshal([]byte(f.sent(t, tc.app, "PUT /api/settings")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.OnFailure == nil || *got.OnFailure != client.TargetDirect || got.AutoRoutes == nil || !*got.AutoRoutes || got.AutoDomains == nil || *got.AutoDomains {
+		t.Errorf("saved %+v", got)
 	}
 }
 
@@ -150,14 +237,14 @@ func TestUninstallingAsksFirst(t *testing.T) {
 
 func TestTheConsoleIsChineseByDefault(t *testing.T) {
 	tc, _ := startAttached(t, "zh", someState())
-	tc.app.WaitFor("text:路由模式切换", time.Second)
+	tc.app.WaitFor("text:流量入口", time.Second)
 }
 
 func TestTheLanguageButtonSwitchesTheWords(t *testing.T) {
 	tc, _ := startAttached(t, "zh", someState())
-	tc.app.WaitFor("text:路由模式切换", time.Second)
+	tc.app.WaitFor("text:流量入口", time.Second)
 	tc.app.Press("id:bar-lang")
-	tc.app.WaitFor("text:Traffic Routing Mode", time.Second)
+	tc.app.WaitFor("text:Ingress", time.Second)
 }
 
 // A sign-on that ends in a cookie is the sign-on window's, and is not asked
@@ -186,25 +273,12 @@ func TestCaptchaClicksAreInThePicturesPixels(t *testing.T) {
 	}
 }
 
-func TestRuleDrafts(t *testing.T) {
-	r := client.Rule{Port: []int{443, 8443}, GeoIP: []string{"cn"}, Outbound: client.TargetDirect}
-	d := draftOf(r)
-	if len(d.Matchers) != 2 || d.Matchers[0] != [2]string{"geoip", "cn"} || d.Matchers[1] != [2]string{"port", "443, 8443"} {
-		t.Fatalf("draft = %+v", d)
-	}
-	d.Matchers = append(d.Matchers, [2]string{"port", "https"}, [2]string{"domain", "  "})
-	back := ruleOf(d)
-	if len(back.Port) != 2 || back.Port[1] != 8443 || len(back.Domain) != 0 || back.Outbound != client.TargetDirect {
-		t.Errorf("rule = %+v", back)
-	}
-}
-
 func TestSigningInAndOutOfTheGateway(t *testing.T) {
 	st := someState()
-	st.Session.Gateway = client.GatewayStatus{Configured: true, Enabled: true, Phase: client.GatewayFailed, APIURL: "http://gw:8642"}
+	st.Session.Phase = client.PhaseIdle
+	st.Session.Gateway = client.GatewayStatus{Configured: true, APIURL: "http://gw:8642"}
 	tc, f := startAttached(t, "en", st)
-	tc.app.WaitFor("text:Signed out >> nth=0", time.Second)
-	tc.app.Press("id:home-gw-manage")
+	tc.app.Press("id:nav-gateway")
 	tc.app.WaitFor("id:gateway-username", time.Second)
 	tc.app.Type("id:gateway-username", "bob")
 	tc.app.Type("id:gateway-password", "secret")
@@ -213,7 +287,7 @@ func TestSigningInAndOutOfTheGateway(t *testing.T) {
 		t.Errorf("signed in with %s", body)
 	}
 
-	st.Session.Gateway.SignedIn, st.Session.Gateway.Username, st.Session.Gateway.Phase = true, "bob", client.GatewayConnected
+	st.Session.Gateway.SignedIn, st.Session.Gateway.Username = true, "bob"
 	next := *stateOf(tc)
 	next.State = st
 	tc.conn.update(func(s *connState) { *s = next })
@@ -242,7 +316,7 @@ func TestAClientJSONBesideTheApplicationIsImported(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"version":1}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tc, f := startAttached(t, "en", someState(), t.TempDir(), dir)
+	tc, f := startAttached(t, "en", vgui.State{Session: client.SessionStatus{Phase: client.PhaseSetup}}, t.TempDir(), dir)
 	if body := f.sent(t, tc.app, "POST /api/bundle"); body != `{"version":1}` {
 		t.Errorf("imported %q", body)
 	}
@@ -250,9 +324,7 @@ func TestAClientJSONBesideTheApplicationIsImported(t *testing.T) {
 
 	// A gateway that is set up is not replaced by one lying about; it is
 	// offered.
-	st := someState()
-	st.Session.Gateway = client.GatewayStatus{Configured: true, Enabled: true, SignedIn: true, Phase: client.GatewayConnected}
-	tc, f = startAttached(t, "en", st, dir)
+	tc, f = startAttached(t, "en", someState(), dir)
 	tc.app.Press("id:nav-gateway")
 	tc.app.WaitFor("id:bundle-toggle", time.Second)
 	tc.app.Press("id:bundle-toggle")

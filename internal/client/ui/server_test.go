@@ -26,11 +26,10 @@ type fakeController struct {
 	phase      client.Phase
 	configPath string
 
-	applied         [][]client.Rule
-	bundles         [][]byte
-	gatewaySwitches []bool
-	connects        int
-	rev             uint64
+	applied  [][]client.Rule
+	bundles  [][]byte
+	connects int
+	rev      uint64
 	// signIns are "address|username|password", and signedIn whether somebody
 	// is.
 	signIns  []string
@@ -97,7 +96,7 @@ func (f *fakeController) Apply(ctx context.Context, cfg *client.Config) error {
 	}
 	// The session fills in defaults and validates before it applies
 	// anything. The defaults are its business; what these tests send is
-	// rules and nodes, so those are checked here the same way.
+	// rules, so those are checked here the same way.
 	probe := cfg.Clone()
 	probe.TUN = client.TUNConfig{}
 	probe.Proxy.Enabled = true
@@ -106,25 +105,6 @@ func (f *fakeController) Apply(ctx context.Context, cfg *client.Config) error {
 	}
 	f.applied = append(f.applied, cfg.Rules)
 	f.cfg = cfg
-	f.rev++
-	return nil
-}
-
-func (f *fakeController) Remember(cfg *client.Config) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.cfg = cfg
-	f.rev++
-	return nil
-}
-
-func (f *fakeController) SetGatewayEnabled(_ context.Context, on bool) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	next := f.cfg.Clone()
-	next.GatewayDisabled = !on
-	f.cfg = next
-	f.gatewaySwitches = append(f.gatewaySwitches, on)
 	f.rev++
 	return nil
 }
@@ -156,8 +136,6 @@ func (f *fakeController) ChangePassword(_ context.Context, current, next string)
 	f.signIns = append(f.signIns, current+">"+next)
 	return nil
 }
-
-func (f *fakeController) UpdateSubscription(context.Context, string) error { return nil }
 
 const uiConfig = `# kept
 bundle: /dev/null
@@ -353,61 +331,6 @@ func TestSettingsChangeWhatIsApplied(t *testing.T) {
 	// Fields that were not sent must keep their values.
 	if !got.Proxy.Enabled {
 		t.Error("an unrelated setting was reset")
-	}
-}
-
-// Recording is a runtime switch: saving it must not hand the session a new
-// configuration, because that would rebuild the engine and drop every
-// connection the person just opened the viewer to look at.
-func TestRequestViewerSwitchSavesWithoutReconnecting(t *testing.T) {
-	_, ctl, _, srv := testServer(t)
-
-	resp := do(t, srv, http.MethodPut, "/api/request-log", "tok", `{"enabled":true}`)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("PUT /api/request-log returned %d", resp.StatusCode)
-	}
-	var view RequestLogView
-	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if !view.Enabled {
-		t.Error("the switch did not stay on")
-	}
-	// A page iterates this; null would break it before anything is recorded.
-	if view.Entries == nil {
-		t.Error("entries is null; the page expects a list")
-	}
-
-	saved := ctl.Settings()
-	if !saved.RequestLog.Enabled {
-		t.Error("the switch was not recorded in the session's configuration")
-	}
-	if ctl.connects != 0 || len(ctl.applied) != 0 {
-		t.Errorf("the switch rebuilt the engine: %d connects, %d applies", ctl.connects, len(ctl.applied))
-	}
-
-	// Reading it back is what the viewer polls.
-	resp = do(t, srv, http.MethodGet, "/api/request-log", "tok", "")
-	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if !view.Enabled {
-		t.Error("the viewer forgot the switch")
-	}
-
-	// Clearing empties the list and leaves recording on.
-	resp = do(t, srv, http.MethodDelete, "/api/request-log", "tok", "")
-	if err := json.NewDecoder(resp.Body).Decode(&view); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if !view.Enabled {
-		t.Error("clearing the list turned recording off")
-	}
-	if len(view.Entries) != 0 {
-		t.Errorf("clearing left %d entries", len(view.Entries))
 	}
 }
 
@@ -653,120 +576,6 @@ func TestReadLinkRejectsAnEmptyFile(t *testing.T) {
 	}
 }
 
-func TestNodesAPI(t *testing.T) {
-	_, ctl, _, srv := testServer(t)
-	token := "tok"
-
-	// 1. Add node via Trojan URL
-	body := `{"url": "trojan://mypass@hk.example.com:443?sni=hk.example.com&allowInsecure=1#HK-Node"}`
-	resp := do(t, srv, http.MethodPost, "/api/nodes", token, body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/nodes: %d", resp.StatusCode)
-	}
-	var st State
-	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-
-	if len(st.CustomNodes) != 1 {
-		t.Fatalf("expected 1 custom node, got %d", len(st.CustomNodes))
-	}
-	node := st.CustomNodes[0]
-	if node.Name != "HK-Node" || node.Server != "hk.example.com" || node.Port != 443 || node.Password != "mypass" {
-		t.Errorf("unexpected node properties: %+v", node)
-	}
-
-	// 2. Select node
-	selectBody := `{"id": "` + node.ID + `"}`
-	resp = do(t, srv, http.MethodPost, "/api/nodes/select", token, selectBody)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/nodes/select: %d", resp.StatusCode)
-	}
-	resp.Body.Close()
-
-	if ctl.Settings().SelectedNode != "node-"+node.ID {
-		t.Errorf("SelectedNode = %q, want %q", ctl.Settings().SelectedNode, "node-"+node.ID)
-	}
-
-	// 3. Update node: the form sends the whole node back.
-	node.Name, node.Port = "HK-Node-Updated", 8443
-	edited, _ := json.Marshal(node)
-	updateBody := string(edited)
-	resp = do(t, srv, http.MethodPut, "/api/nodes/"+node.ID, token, updateBody)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("PUT /api/nodes/%s: %d", node.ID, resp.StatusCode)
-	}
-	var updateSt State
-	json.NewDecoder(resp.Body).Decode(&updateSt)
-	resp.Body.Close()
-
-	if len(updateSt.CustomNodes) != 1 || updateSt.CustomNodes[0].Name != "HK-Node-Updated" || updateSt.CustomNodes[0].Port != 8443 {
-		t.Errorf("unexpected updated node: %+v", updateSt.CustomNodes)
-	}
-
-	// 4. Delete node
-	resp = do(t, srv, http.MethodDelete, "/api/nodes/"+node.ID, token, "")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("DELETE /api/nodes/%s: %d", node.ID, resp.StatusCode)
-	}
-	var deleteSt State
-	json.NewDecoder(resp.Body).Decode(&deleteSt)
-	resp.Body.Close()
-
-	if len(deleteSt.CustomNodes) != 0 {
-		t.Errorf("expected 0 custom nodes after delete, got %d", len(deleteSt.CustomNodes))
-	}
-}
-
-func TestSubscriptionsAPI(t *testing.T) {
-	// Serve a mock subscription endpoint
-	subServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		w.Write([]byte("trojan://pass1@sub1.com:443#SubNode1\ntrojan://pass2@sub2.com:443#SubNode2\n"))
-	}))
-	defer subServer.Close()
-
-	_, _, _, srv := testServer(t)
-	token := "tok"
-
-	// Add subscription
-	body := `{"name": "Test Sub", "url": "` + subServer.URL + `"}`
-	resp := do(t, srv, http.MethodPost, "/api/subscriptions", token, body)
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/subscriptions: %d", resp.StatusCode)
-	}
-	var st State
-	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-
-	if len(st.Subscriptions) != 1 {
-		t.Fatalf("expected 1 subscription, got %d", len(st.Subscriptions))
-	}
-	sub := st.Subscriptions[0]
-	if sub.Name != "Test Sub" || len(sub.Nodes) != 2 {
-		t.Errorf("unexpected subscription: %+v", sub)
-	}
-	if len(st.AllNodes) != 2 {
-		t.Errorf("expected 2 all_nodes, got %d", len(st.AllNodes))
-	}
-
-	// Delete subscription
-	resp = do(t, srv, http.MethodDelete, "/api/subscriptions/"+sub.ID, token, "")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("DELETE /api/subscriptions: %d", resp.StatusCode)
-	}
-	var delSt State
-	json.NewDecoder(resp.Body).Decode(&delSt)
-	resp.Body.Close()
-
-	if len(delSt.Subscriptions) != 0 {
-		t.Errorf("expected 0 subscriptions, got %d", len(delSt.Subscriptions))
-	}
-}
-
 func TestSavingSettingsKeepsTUNFieldsItDidNotName(t *testing.T) {
 	// The settings page used to send {enabled, auto_route} and have that
 	// replace the whole TUN block, so the stack and MTU went back to their
@@ -804,88 +613,20 @@ func TestPickingAStackIsRememberedAsAChoice(t *testing.T) {
 	}
 }
 
-// Many share links pasted at once are all added, whatever their protocol.
-func TestSeveralLinksAreImportedAtOnce(t *testing.T) {
-	_, _, _, srv := testServer(t)
-	links := "trojan://p@a.example:443#A\nvless://b831381d-6324-4d53-ad4f-8cda48b30811@b.example:443?security=tls#B\nnot a link\n"
-	body, _ := json.Marshal(map[string]string{"url": links})
-	resp := do(t, srv, http.MethodPost, "/api/nodes", "tok", string(body))
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/nodes: %d", resp.StatusCode)
-	}
-	var st State
-	json.NewDecoder(resp.Body).Decode(&st)
-	if len(st.AllNodes) != 2 || st.AllNodes[1].Type != client.NodeVLESS {
-		t.Errorf("nodes = %+v, want the trojan and the vless one", st.AllNodes)
-	}
-}
-
-// A node filled in by hand is checked before it is saved.
-func TestANodeWithNoServerIsRefused(t *testing.T) {
-	_, _, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodPost, "/api/nodes", "tok", `{"node":{"type":"vmess","port":443}}`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", resp.StatusCode)
-	}
-}
-
-// Proxy rules are kept apart from the gateway's: saving one list leaves the
-// other alone, and neither carries the other's target.
-func TestProxyRulesAreKeptApartFromTheGateways(t *testing.T) {
+// What the client no longer does is not answered for either, so a window from
+// before says the service cannot do it rather than believing that it did.
+func TestTheOrdinaryProxyIsGone(t *testing.T) {
 	_, ctl, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodPut, "/api/proxy-rules", "tok",
-		`[{"geosite":["cn"],"outbound":"direct","tunnel":"office"},{"domain_suffix":["google.com"],"outbound":"proxy"}]`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("PUT /api/proxy-rules: %d", resp.StatusCode)
+	for _, call := range []string{"POST /api/nodes", "POST /api/mode", "PUT /api/proxy-rules", "POST /api/subscriptions", "PUT /api/request-log", "POST /api/gateway"} {
+		method, path, _ := strings.Cut(call, " ")
+		resp := do(t, srv, method, path, "tok", "{}")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("%s returned %d", call, resp.StatusCode)
+		}
 	}
-	cfg := ctl.Settings()
-	if len(cfg.ProxyRules) != 2 || cfg.ProxyRules[0].Tunnel != "" || cfg.ProxyRules[1].Outbound != "proxy" {
-		t.Errorf("proxy rules = %+v", cfg.ProxyRules)
-	}
-	if len(cfg.Rules) != 1 || cfg.Rules[0].Tunnel != "office" {
-		t.Errorf("gateway rules changed: %+v", cfg.Rules)
-	}
-
-	resp = do(t, srv, http.MethodPut, "/api/proxy-rules", "tok", `[{"domain_suffix":["x.com"],"outbound":"office"}]`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("a proxy rule naming a tunnel was accepted: %d", resp.StatusCode)
-	}
-}
-
-func TestTheGatewaySwitchReachesTheSession(t *testing.T) {
-	_, ctl, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodPost, "/api/gateway", "tok", `{"enabled":false}`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("POST /api/gateway: %d", resp.StatusCode)
-	}
-	if len(ctl.gatewaySwitches) != 1 || ctl.gatewaySwitches[0] {
-		t.Errorf("switches = %v, want one off", ctl.gatewaySwitches)
-	}
-}
-
-// Choosing auto is stored as no choice at all, which is what follows the
-// fastest node; choosing direct is kept.
-func TestSelectingAutoAndDirect(t *testing.T) {
-	_, ctl, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodPost, "/api/nodes/select", "tok", `{"id":"direct"}`)
-	resp.Body.Close()
-	if got := ctl.Settings().SelectedNode; got != client.TargetDirect {
-		t.Errorf("after choosing direct: %q", got)
-	}
-	resp = do(t, srv, http.MethodPost, "/api/nodes/select", "tok", `{"id":"auto"}`)
-	resp.Body.Close()
-	if got := ctl.Settings().SelectedNode; got != "" {
-		t.Errorf("after choosing auto: %q, want empty", got)
-	}
-	resp = do(t, srv, http.MethodPost, "/api/nodes/select", "tok", `{"id":"nope"}`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("choosing a node that does not exist: %d, want 404", resp.StatusCode)
+	if len(ctl.applied) != 0 {
+		t.Error("something was applied")
 	}
 }
 

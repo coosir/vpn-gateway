@@ -13,10 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sagernet/sing-box/option"
-	singjson "github.com/sagernet/sing/common/json"
 	"golang.org/x/net/proxy"
 
+	"github.com/vpn-gateway/vpn-gateway/internal/client/engine"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/certs"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	sproxy "github.com/vpn-gateway/vpn-gateway/internal/server/proxy"
@@ -44,17 +43,15 @@ func TestGeneratedConfigIsAcceptedBySingBox(t *testing.T) {
 		t.Fatalf("BuildConfig: %v", err)
 	}
 
-	ctx := registryContext(context.Background())
-	var parsed option.Options
-	if err := singjson.UnmarshalContext(ctx, raw, &parsed); err != nil {
+	parsed, err := engine.Parse(engine.Context(context.Background()), raw)
+	if err != nil {
 		t.Fatalf("sing-box rejected the generated configuration: %v\n\n%s", err, raw)
 	}
 	if len(parsed.Inbounds) != 2 {
 		t.Errorf("got %d inbounds, want tun and proxy", len(parsed.Inbounds))
 	}
-	// direct, block, a trojan plus a selector per tunnel, and the proxy
-	// group, which exists even with no nodes in it.
-	if want := 3 + 2*len(testTunnels()); len(parsed.Outbounds) != want {
+	// direct, block, and a trojan plus a selector per tunnel.
+	if want := 2 + 2*len(testTunnels()); len(parsed.Outbounds) != want {
 		t.Errorf("got %d outbounds, want %d", len(parsed.Outbounds), want)
 	}
 }
@@ -180,7 +177,7 @@ func startFullStack(t *testing.T, cfg *Config, names ...string) *fullStack {
 	cfg.Bundle = "unused"
 	cfg.applyDefaults()
 
-	c, err := New(context.Background(), cfg, bundle, "test-token", slog.New(slog.DiscardHandler))
+	c, err := New(context.Background(), cfg, bundle, "test-token", engine.Build, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}

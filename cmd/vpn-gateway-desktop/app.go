@@ -149,7 +149,7 @@ func toggle(c *conn, log *slog.Logger) {
 		return
 	}
 	var err error
-	if st.State.Session.Phase == client.PhaseConnected {
+	if s := st.State.Session; canStop(s.Phase, s.LastError) {
 		err = a.Disconnect(context.Background())
 	} else {
 		err = a.Connect(context.Background())
@@ -250,6 +250,12 @@ func buildView(st snapshot, t func(string, ...any) string) view {
 		return v
 	}
 
+	if st.SignedOut {
+		v.Status = t("status.signedout")
+		v.Tooltip = t("tip.signedout")
+		return v
+	}
+
 	switch st.Phase {
 	case client.PhaseSetup:
 		v.Status = t("status.setup")
@@ -258,6 +264,10 @@ func buildView(st snapshot, t func(string, ...any) string) view {
 	case client.PhaseConnecting:
 		v.Status = t("status.connecting")
 		v.Tooltip = t("tip.connecting")
+		if st.Retrying {
+			// It goes on until it works or somebody calls it off.
+			v.CanToggle, v.Action = true, t("disconnect")
+		}
 		return v
 	case client.PhaseFailed:
 		v.Status = t("status.failed")

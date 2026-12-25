@@ -267,47 +267,8 @@ a:hover { text-decoration: underline; }
   100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
 }
 
-.bar .readout {
-  display: flex; gap: 14px; color: var(--dim); font-size: 11px;
-}
-.readout-item {
-  display: flex; align-items: center; gap: 5px;
-  padding: 3px 8px; border-radius: var(--radius-sm);
-  background: var(--bg);
-}
-.readout-item b { color: var(--ink); font-weight: 600; }
 
 .bar .gap { flex: 1; }
-
-/* Segmented Control (Mode Switcher) */
-.segmented {
-  display: inline-flex;
-  background: var(--bg);
-  border: 1px solid var(--hair-firm);
-  border-radius: var(--radius);
-  padding: 3px;
-  gap: 2px;
-}
-.segmented button {
-  appearance: none; border: 0; background: none;
-  color: var(--dim); font-family: inherit;
-  font-size: 11.5px; font-weight: 500;
-  padding: 4px 11px; border-radius: var(--radius-sm);
-  cursor: pointer; transition: all .18s cubic-bezier(.4,0,.2,1);
-  display: flex; align-items: center; gap: 5px;
-  user-select: none;
-}
-.segmented button:hover { color: var(--ink); }
-.segmented button.active {
-  color: var(--primary);
-  background: var(--surface);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
-}
-:root[data-theme="dark"] .segmented button.active {
-  color: #38bdf8;
-  background: var(--surface);
-}
 
 /* --- Main Layout with Sidebar --- */
 .body {
@@ -439,16 +400,9 @@ h2 {
   border-color: var(--hair-firm);
   box-shadow: var(--shadow);
 }
-.card-header {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 14px;
-}
 .card-title {
   font-size: 13.5px; font-weight: 700; color: var(--ink);
   display: flex; align-items: center; gap: 8px;
-}
-.card-subtitle {
-  font-size: 12px; color: var(--dim); margin-top: 2px;
 }
 
 /* Buttons */
@@ -493,7 +447,7 @@ button.act:disabled {
 }
 
 /* Forms & Inputs */
-input[type=text], input[type=password], select, textarea {
+input[type=text], input[type=password], input[type=number], select, textarea {
   appearance: none; font-family: inherit; font-size: 12.5px;
   color: var(--ink); background: var(--surface);
   border: 1px solid var(--hair-firm); border-radius: var(--radius);
@@ -565,7 +519,6 @@ input:checked + .slider:before { transform: translateX(18px); }
 .badge.live { background: var(--live-bg); color: var(--live); border: 1px solid var(--live-border); }
 .badge.down { background: var(--down-bg); color: var(--down); border: 1px solid var(--down-border); }
 .badge.amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
-.badge.ping { font-family: var(--mono); }
 
 /* --- HOME / OVERVIEW PANE ---------------------------------------------- */
 .hero-card {
@@ -683,59 +636,6 @@ input:checked + .slider:before { transform: translateX(18px); }
   display: flex; align-items: center; gap: 6px;
 }
 
-/* Home Mode Cards Grid */
-.mode-cards-grid {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
-  margin-bottom: 20px;
-}
-@media (max-width: 860px) {
-  .mode-cards-grid { grid-template-columns: 1fr; }
-}
-.mode-card {
-  background: var(--surface);
-  border: 2px solid var(--hair);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px;
-  cursor: pointer;
-  transition: all .2s cubic-bezier(.4,0,.2,1);
-  display: flex; flex-direction: column; gap: 8px;
-  position: relative;
-}
-.mode-card:hover {
-  border-color: var(--primary-border);
-  background: var(--card-hover);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-.mode-card.active {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  box-shadow: 0 4px 16px -2px rgba(32, 128, 240, 0.15);
-}
-:root[data-theme="dark"] .mode-card.active {
-  border-color: #38bdf8;
-  background: #172554;
-}
-.mode-card-head {
-  display: flex; justify-content: space-between; align-items: center;
-}
-.mode-card-icon {
-  width: 32px; height: 32px; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--bg); color: var(--dim);
-  transition: all .2s ease;
-}
-.mode-card.active .mode-card-icon {
-  background: var(--primary); color: #ffffff;
-}
-.mode-card-icon svg { width: 18px; height: 18px; fill: currentColor; }
-.mode-card-title {
-  font-size: 14px; font-weight: 700; color: var(--ink);
-}
-.mode-card-desc {
-  font-size: 11.5px; color: var(--dim); line-height: 1.45; flex: 1;
-}
-
 /* Service Card on Home */
 .service-banner {
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
@@ -791,39 +691,6 @@ input:checked + .slider:before { transform: translateX(18px); }
 }
 .tunnel-facts .fact-tag b { color: var(--ink); font-weight: 500; }
 
-/* --- NODES & SUBSCRIPTIONS PANE ---------------------------------------- */
-.node-card {
-  background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius-lg);
-  padding: 12px 16px; margin-bottom: 8px;
-  display: grid; grid-template-columns: 1fr auto auto;
-  gap: 14px; align-items: center;
-  box-shadow: var(--shadow-sm);
-  transition: all .15s ease;
-}
-.node-card:hover { border-color: var(--hair-firm); }
-.node-card.active {
-  border-color: var(--primary);
-  background: var(--primary-bg);
-  box-shadow: 0 2px 8px rgba(32, 128, 240, 0.12);
-}
-:root[data-theme="dark"] .node-card.active {
-  border-color: #38bdf8; background: #172554;
-}
-.node-name {
-  font-weight: 600; font-size: 13px; margin-bottom: 3px;
-  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-}
-.node-detail { font-size: 11.5px; color: var(--dim); display: flex; gap: 12px; font-family: var(--mono); }
-
-.sub-card {
-  background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius-lg);
-  padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow-sm);
-}
-.sub-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sub-name { font-weight: 600; font-size: 13.5px; }
-.sub-url { font-size: 11.5px; color: var(--dim); font-family: var(--mono); overflow-wrap: anywhere; margin-bottom: 6px; }
-.sub-meta { font-size: 11px; color: var(--faint); }
-
 /* --- RULES PANE -------------------------------------------------------- */
 .rule-card {
   background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius-lg);
@@ -851,61 +718,6 @@ input:checked + .slider:before { transform: translateX(18px); }
   white-space: pre-wrap; overflow-wrap: anywhere;
   height: 60vh; overflow: auto; border: 1px solid #1e293b;
   box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
-}
-
-/* --- REQUESTS PANE ----------------------------------------------------- */
-.req-bar {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  margin: 0 0 14px;
-}
-.req-switch { font-size: 12px; font-weight: 600; color: var(--dim); }
-.req-bar #req-filter { max-width: 260px; }
-.req-bar .note { margin-left: auto; }
-.req-table {
-  border: 1px solid var(--hair); border-radius: var(--radius-lg);
-  background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden;
-}
-.req-row {
-  display: grid;
-  grid-template-columns: 70px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(110px, 0.9fr) 104px 60px 72px;
-  gap: 12px; align-items: center;
-  padding: 8px 14px; border-top: 1px solid var(--hair);
-  font-size: 12px; min-width: 0;
-}
-.req-row:first-child { border-top: 0; }
-.req-head {
-  background: var(--bg); color: var(--dim);
-  font-size: 11px; font-weight: 600; letter-spacing: .02em;
-}
-.req-row:not(.req-head):hover { background: var(--card-hover); }
-.req-time { font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; }
-.req-host {
-  display: block; font-weight: 600; color: var(--ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.req-kind {
-  display: block; font-size: 10.5px; color: var(--faint); font-family: var(--mono);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.req-rule-cell {
-  font-family: var(--mono); font-size: 11px; color: var(--dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.req-rule-cell.none { font-family: var(--sans); font-style: italic; color: var(--faint); }
-.req-out { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-.req-chain {
-  font-size: 10.5px; color: var(--faint); font-family: var(--mono);
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.req-traffic { display: flex; flex-direction: column; line-height: 1.35; font-family: var(--mono); font-size: 10.5px; color: var(--dim); white-space: nowrap; }
-.req-traffic .down { color: var(--ink); }
-.req-dur { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; }
-.req-row .badge { justify-self: start; }
-.req-empty { padding: 40px 20px; }
-
-@media (max-width: 860px) {
-  .req-row { grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(96px, 0.9fr) 66px; }
-  .req-traffic, .req-dur { display: none; }
 }
 
 /* --- MODAL DIALOGS / PROMPTS ------------------------------------------- */
@@ -965,95 +777,11 @@ input:checked + .slider:before { transform: translateX(18px); }
   font-size: 12px; margin-bottom: 16px;
   display: flex; align-items: center; gap: 8px;
 }
-.alert-banner.info { background: var(--primary-bg); color: var(--primary); border: 1px solid var(--primary-border); }
 .alert-banner.danger { background: var(--down-bg); color: var(--down); border: 1px solid var(--down-border); }
-.alert-banner.warn { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
 
-/* --- Proxy client & enterprise gateway ---------------------------------- */
-.rail button.gw-off span.count { display: none; }
-.rail-group-title .gw-dot {
-  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-  margin-left: 6px; vertical-align: middle; background: var(--faint);
-}
-.rail-group-title .gw-dot.live { background: var(--live); }
-.rail-group-title .gw-dot.amber { background: var(--amber); }
-.rail-group-title .gw-dot.down { background: var(--down); }
-
-.pick-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-  background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius-lg);
-  padding: 12px 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm);
-}
-.pick-bar .pick-label { font-size: 12px; color: var(--dim); }
-.pick-bar .pick-now { font-weight: 600; color: var(--ink); }
-.pick-bar .grow { flex: 1; }
-.pick-chip {
-  border: 1px solid var(--hair); background: var(--bg); color: var(--ink);
-  border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer;
-}
-.pick-chip:hover { border-color: var(--primary-border); }
-.pick-chip.active { background: var(--primary-bg); color: var(--primary); border-color: var(--primary-border); font-weight: 600; }
-
-.node-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.node-tile {
-  background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius-lg);
-  padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
-  box-shadow: var(--shadow-sm); transition: border-color .15s ease, box-shadow .15s ease;
-  min-width: 0;
-}
-.node-tile:hover { border-color: var(--hair-firm); }
-.node-tile.active { border-color: var(--primary); box-shadow: var(--focus-ring); }
-.node-tile.unsupported { opacity: .55; cursor: not-allowed; }
-.node-tile .nt-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.node-tile .nt-name { font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.node-tile .nt-addr { font-family: var(--mono); font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node-tile .nt-foot { display: flex; align-items: center; gap: 6px; min-height: 22px; }
-.node-tile .nt-foot .grow { flex: 1; }
-.node-tile .nt-foot button { padding: 2px 8px; font-size: 11px; }
-.node-tile .nt-why { font-size: 11px; color: var(--amber); }
-
-.usage { margin-top: 6px; }
-.usage-bar { height: 6px; border-radius: 3px; background: var(--hair); overflow: hidden; }
-.usage-bar > span { display: block; height: 100%; background: var(--primary); }
-.usage-bar > span.warn { background: var(--amber); }
-.usage-bar > span.full { background: var(--down); }
-.usage-text { font-size: 11px; color: var(--dim); margin-top: 4px; display: flex; gap: 12px; flex-wrap: wrap; }
-
-.prule {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start;
-  background: var(--surface); border: 1px solid var(--hair); border-radius: var(--radius);
-  padding: 10px 12px; margin-bottom: 8px;
-}
-.prule.disabled { opacity: .55; border-style: dashed; }
-.prule .prule-idx { font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 8px; min-width: 18px; text-align: right; }
-.prule .prule-side { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 170px; }
-.prule .prule-side .prule-acts { display: flex; gap: 4px; justify-content: flex-end; }
-.prule .prule-side .prule-acts button { padding: 3px 8px; font-size: 11px; }
-.prule .matcher-row { margin-bottom: 6px; }
-.prule .matcher-row:last-child { margin-bottom: 0; }
-
-.priority-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--dim); margin-bottom: 14px; }
-.priority-strip .badge { font-size: 11.5px; }
-
-.gw-card .gw-top { display: flex; align-items: center; gap: 14px; }
-.gw-card .gw-top .grow { flex: 1; min-width: 0; }
-.gw-card .gw-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-.gw-card .gw-sub { font-size: 12px; color: var(--dim); margin-top: 3px; overflow-wrap: anywhere; }
-.gw-facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--dim); }
+/* --- Gateway & account --------------------------------------------------- */
+.gw-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
 .gw-facts b { color: var(--ink); font-weight: 600; }
-.switch.big { transform: scale(1.25); transform-origin: right center; }
-
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
-.form-grid .span2 { grid-column: 1 / -1; }
-.form-grid label.f { display: block; font-size: 11.5px; font-weight: 600; color: var(--dim); margin-bottom: 4px; }
-.form-grid .inline { display: flex; align-items: center; gap: 8px; font-size: 12px; padding-top: 18px; }
-details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary); margin: 4px 0 8px; }
-
-@media (max-width: 860px) {
-  .form-grid { grid-template-columns: 1fr; }
-  .prule { grid-template-columns: 1fr; }
-  .prule .prule-idx { display: none; }
-}
 </style>
 </head>
 <body>
@@ -1094,46 +822,23 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
         <span data-i18n="nav.home"></span>
       </button>
 
-      <div class="rail-group-title" data-i18n="nav.proxyGroup"></div>
-      <button data-pane="nodes">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-        <span data-i18n="nav.nodes"></span>
-        <span class="count" id="c-nodes"></span>
-      </button>
-      <button data-pane="proxy-rules">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4h-6zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3L10 4z"/></svg>
-        <span data-i18n="nav.proxyRules"></span>
-        <span class="count" id="c-proxy-rules"></span>
-      </button>
-
-      <div class="rail-group-title"><span data-i18n="nav.gatewayGroup"></span><span class="gw-dot" id="rail-gw-dot"></span></div>
-      <button data-pane="gateway">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
-        <span data-i18n="nav.gateway"></span>
-      </button>
-      <button data-pane="tunnels" data-gateway>
+      <div class="rail-group-title" id="rail-manage" data-i18n="nav.manageGroup"></div>
+      <button data-pane="tunnels">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
         <span data-i18n="nav.tunnels"></span>
         <span class="count" id="c-tunnels"></span>
       </button>
-      <button data-pane="rules" data-gateway>
+      <button data-pane="rules">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
         <span data-i18n="nav.rules"></span>
         <span class="count" id="c-rules"></span>
       </button>
-      <button data-pane="logs" data-gateway>
+
+      <div class="rail-group-title" data-i18n="nav.systemGroup"></div>
+      <button data-pane="logs">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6zm0 4h8v2H6zm10 0h2v2h-2zm-6-4h8v2h-8z"/></svg>
         <span data-i18n="nav.logs"></span>
       </button>
-
-      <div class="rail-group-title" data-i18n="nav.monitorGroup"></div>
-      <button data-pane="requests">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
-        <span data-i18n="nav.requests"></span>
-        <span class="count" id="c-requests"></span>
-      </button>
-
-      <div class="rail-group-title" data-i18n="nav.systemGroup"></div>
       <button data-pane="settings">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
         <span data-i18n="nav.settings"></span>
@@ -1141,6 +846,10 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
       <button data-pane="config">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
         <span data-i18n="nav.config"></span>
+      </button>
+      <button data-pane="gateway">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
+        <span data-i18n="nav.gateway"></span>
       </button>
 
       <div class="sep"></div>
@@ -1177,97 +886,14 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
           </div>
 
           <div class="hero-stats">
-            <div class="hero-stat-item" id="hero-stat-mode">
-              <span class="hero-stat-label" data-i18n="home.statMode"></span>
-              <span class="hero-stat-val" id="h-mode-val">直连模式</span>
-            </div>
             <div class="hero-stat-item">
               <span class="hero-stat-label" data-i18n="home.statIngress"></span>
               <span class="hero-stat-val" id="h-ingress-val">TUN 网卡</span>
             </div>
-            <div class="hero-stat-item" id="hero-stat-proxy">
-              <span class="hero-stat-label" data-i18n="home.statProxy"></span>
-              <span class="hero-stat-val" id="h-proxy-val"></span>
+            <div class="hero-stat-item">
+              <span class="hero-stat-label" data-i18n="home.statTunnels"></span>
+              <span class="hero-stat-val" id="h-tunnels-val"></span>
             </div>
-            <div class="hero-stat-item" id="hero-stat-gateway">
-              <span class="hero-stat-label" data-i18n="home.statGateway"></span>
-              <span class="hero-stat-val" id="h-gateway-val"></span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 路由模式 -->
-        <div id="home-mode-section" style="margin-bottom: 22px;">
-          <div class="card-header" style="margin-bottom: 12px;">
-            <div>
-              <div class="card-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="var(--primary)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
-                <span data-i18n="home.modeSelectTitle"></span>
-              </div>
-              <div class="card-subtitle" data-i18n="home.modeSelectSub"></div>
-            </div>
-          </div>
-
-          <div class="mode-cards-grid">
-            <!-- 1. 规则分流 (Rule - Default) -->
-            <div class="mode-card" data-mode="rule" id="mode-card-rule">
-              <div class="mode-card-head">
-                <div class="mode-card-icon">
-                  <svg viewBox="0 0 24 24"><path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10 10-4.49 10-10S17.51 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3-8c0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3 3 1.34 3 3z"/></svg>
-                </div>
-                <span class="badge primary" data-i18n="mode.ruleBadge"></span>
-              </div>
-              <div class="mode-card-title" data-i18n="mode.rule"></div>
-              <div class="mode-card-desc" data-i18n="mode.ruleDesc"></div>
-            </div>
-
-            <!-- 2. 全局代理 (Global) -->
-            <div class="mode-card" data-mode="global" id="mode-card-global">
-              <div class="mode-card-head">
-                <div class="mode-card-icon">
-                  <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-                </div>
-                <span class="badge" data-i18n="mode.globalBadge"></span>
-              </div>
-              <div class="mode-card-title" data-i18n="mode.global"></div>
-              <div class="mode-card-desc" data-i18n="mode.globalDesc"></div>
-            </div>
-
-            <!-- 3. 全局直连 (Direct) -->
-            <div class="mode-card" data-mode="direct" id="mode-card-direct">
-              <div class="mode-card-head">
-                <div class="mode-card-icon">
-                  <svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
-                </div>
-                <span class="badge" data-i18n="mode.directBadge"></span>
-              </div>
-              <div class="mode-card-title" data-i18n="mode.direct"></div>
-              <div class="mode-card-desc" data-i18n="mode.directDesc"></div>
-            </div>
-          </div>
-
-          <div class="pick-bar" id="home-proxy-info-bar">
-            <span class="pick-label" data-i18n="nodes.activeProxy"></span>
-            <span class="pick-now" id="home-active-proxy-name"></span>
-            <span class="badge" id="home-active-proxy-ping" hidden></span>
-            <span class="grow"></span>
-            <button class="act quiet" id="home-change-node-btn" data-i18n="home.manageNodes"></button>
-          </div>
-        </div>
-
-        <!-- 企业网关 -->
-        <div class="card gw-card" id="home-gw-card" style="margin-bottom:22px;">
-          <div class="gw-top">
-            <div class="service-icon"><svg viewBox="0 0 24 24" ><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg></div>
-            <div class="grow">
-              <div class="gw-title"><span data-i18n="gw.title"></span><span class="badge" id="home-gw-badge"></span></div>
-              <div class="gw-sub" id="home-gw-sub"></div>
-            </div>
-            <button class="act" id="home-gw-manage" data-i18n="gw.manage"></button>
-            <label class="switch big" id="home-gw-switch-wrap">
-              <input type="checkbox" id="home-gw-switch">
-              <span class="slider"></span>
-            </label>
           </div>
         </div>
 
@@ -1294,105 +920,11 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
         </div>
       </section>
 
-      <!-- ================= 节点与订阅 (NODES & SUBS) ================= -->
-      <section class="pane" id="pane-nodes" hidden>
-        <div class="pane-header">
-          <h2 data-i18n="nodes.title"></h2>
-          <p class="sub" data-i18n="nodes.sub"></p>
-        </div>
-
-        <div class="pick-bar">
-          <span class="pick-label" data-i18n="nodes.activeProxy"></span>
-          <span class="pick-now" id="nodes-active-name"></span>
-          <span class="grow"></span>
-          <button class="pick-chip" id="pick-auto" data-pick="auto" data-i18n="nodes.pickAuto"></button>
-          <button class="pick-chip" id="pick-direct" data-pick="direct" data-i18n="nodes.pickDirect"></button>
-        </div>
-
-        <div class="toolbar" style="margin:0 0 16px">
-          <button class="act primary" id="add-node-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            <span data-i18n="nodes.addNode"></span>
-          </button>
-          <button class="act" id="add-sub-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            <span data-i18n="nodes.addSub"></span>
-          </button>
-          <button class="act" id="ping-all-btn" data-i18n="nodes.pingAll"></button>
-          <button class="act" id="update-all-subs-btn" data-i18n="nodes.updateAllSubs"></button>
-          <span class="note" id="nodes-note"></span>
-        </div>
-
-        <div style="margin-bottom: 24px;">
-          <h3 style="font-size:12px; margin:0 0 10px; text-transform:uppercase; letter-spacing:0.06em; color:var(--dim);" data-i18n="nodes.subsTitle"></h3>
-          <div id="subscriptions-list"></div>
-        </div>
-
-        <div>
-          <div style="display:flex; align-items:center; gap:10px; margin:0 0 10px; flex-wrap:wrap;">
-            <h3 style="font-size:12px; margin:0; text-transform:uppercase; letter-spacing:0.06em; color:var(--dim);" data-i18n="nodes.nodesTitle"></h3>
-            <span class="grow" style="flex:1"></span>
-            <select id="nodes-source" style="max-width:200px;"></select>
-            <select id="nodes-sort" style="max-width:140px;">
-              <option value="" data-i18n="nodes.sortDefault"></option>
-              <option value="latency" data-i18n="nodes.sortLatency"></option>
-              <option value="name" data-i18n="nodes.sortName"></option>
-            </select>
-            <input type="search" id="nodes-filter" data-i18n-ph="nodes.filter" style="max-width:200px;">
-          </div>
-          <div class="node-grid" id="nodes-list"></div>
-        </div>
-      </section>
-
-      <!-- ================= 分流规则 (PROXY RULES) ================= -->
-      <section class="pane" id="pane-proxy-rules" hidden>
-        <div class="pane-header">
-          <h2 data-i18n="prules.title"></h2>
-          <p class="sub" data-i18n="prules.sub"></p>
-        </div>
-        <div class="priority-strip">
-          <span data-i18n="prules.order"></span>
-          <span class="badge primary" data-i18n="prules.orderGateway"></span>
-          <span>›</span>
-          <span class="badge primary" data-i18n="prules.orderRules"></span>
-          <span>›</span>
-          <span class="badge" data-i18n="prules.orderFinal"></span>
-        </div>
-        <div class="alert-banner warn" id="prules-mode-banner" hidden></div>
-        <div class="alert-banner warn" id="prules-sets-banner" hidden></div>
-        <div class="toolbar" style="margin:0 0 14px">
-          <button class="act" id="prules-add">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            <span data-i18n="rules.add"></span>
-          </button>
-          <button class="act" id="prules-preset" data-i18n="prules.preset"></button>
-          <span class="grow" style="flex:1"></span>
-          <button class="act quiet" id="prules-revert" data-i18n="rules.revert"></button>
-          <button class="act primary" id="prules-apply" data-i18n="rules.apply"></button>
-          <span class="note" id="prules-note"></span>
-        </div>
-        <div id="prules"></div>
-      </section>
-
       <!-- ================= 企业网关 (GATEWAY) ================= -->
       <section class="pane" id="pane-gateway" hidden>
         <div class="pane-header">
           <h2 data-i18n="gw.title"></h2>
           <p class="sub" data-i18n="gw.sub"></p>
-        </div>
-
-        <div class="card gw-card" style="margin-bottom:16px;">
-          <div class="gw-top">
-            <div class="grow">
-              <div class="gw-title"><span data-i18n="gw.switchTitle"></span><span class="badge" id="gw-badge"></span></div>
-              <div class="gw-sub" id="gw-sub"></div>
-            </div>
-            <label class="switch big">
-              <input type="checkbox" id="gw-switch">
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div class="gw-facts" id="gw-facts"></div>
         </div>
 
         <div class="card" style="margin-bottom:16px;" id="gw-account">
@@ -1424,7 +956,7 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
           <div class="toolbar">
             <button class="act primary" id="gw-signin" data-i18n="gw.signIn"></button>
             <button class="act primary" id="gw-pass-save" data-i18n="gw.passSave" hidden></button>
-            <button class="act quiet" id="gw-pass-cancel" data-i18n="nodes.cancel" hidden></button>
+            <button class="act quiet" id="gw-pass-cancel" data-i18n="cancel" hidden></button>
             <button class="act" id="gw-pass-open" data-i18n="gw.changePassword" hidden></button>
             <button class="act" id="gw-signout" data-i18n="gw.signOut" hidden></button>
             <span class="note" id="gw-account-note"></span>
@@ -1456,44 +988,6 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
             <span class="note" id="setup-note"></span>
           </div>
         </details>
-
-        <div class="card" style="margin-bottom:16px;" id="gw-settings-card">
-          <div class="card-title" style="margin-bottom:12px;" data-i18n="gw.settingsTitle"></div>
-          <div class="field">
-            <label data-i18n="settings.onfail"></label>
-            <select id="set-onfail">
-              <option value="direct"></option>
-              <option value="block"></option>
-            </select>
-            <p class="hint" data-i18n="settings.onfail.b"></p>
-          </div>
-          <div class="field">
-            <div class="check-row">
-              <div class="check-row-info">
-                <b data-i18n="settings.autoroutes"></b>
-                <span data-i18n="settings.autoroutesHint"></span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="set-autoroutes">
-                <span class="slider"></span>
-              </label>
-            </div>
-            <div class="check-row">
-              <div class="check-row-info">
-                <b data-i18n="settings.autodomains"></b>
-                <span data-i18n="settings.autodomainsHint"></span>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="set-autodomains">
-                <span class="slider"></span>
-              </label>
-            </div>
-          </div>
-          <div class="toolbar">
-            <button class="act primary" id="gw-settings-save" data-i18n="settings.save"></button>
-            <span class="note" id="gw-settings-note"></span>
-          </div>
-        </div>
       </section>
 
       <!-- ================= 2. 隧道管理 (TUNNELS) ================= -->
@@ -1543,38 +1037,6 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
           <span class="note" id="log-note"></span>
         </div>
         <pre class="log-box" id="logs" data-i18n="logs.pick"></pre>
-      </section>
-
-      <!-- ================= 请求日志 (REQUESTS) ================= -->
-      <section class="pane" id="pane-requests" hidden>
-        <div class="pane-header">
-          <h2 data-i18n="req.title"></h2>
-          <p class="sub" data-i18n="req.sub"></p>
-        </div>
-
-        <div class="req-bar">
-          <label class="switch" data-i18n-title="req.recordTitle">
-            <input type="checkbox" id="req-enabled">
-            <span class="slider"></span>
-          </label>
-          <span class="req-switch" id="req-enabled-text"></span>
-          <input type="text" id="req-filter" data-i18n-ph="req.filter" autocomplete="off" spellcheck="false">
-          <span class="note" id="req-note"></span>
-          <button class="act quiet" id="req-clear" data-i18n="req.clear"></button>
-        </div>
-
-        <div class="req-table">
-          <div class="req-row req-head">
-            <span data-i18n="req.colTime"></span>
-            <span data-i18n="req.colTarget"></span>
-            <span data-i18n="req.colRule"></span>
-            <span data-i18n="req.colOut"></span>
-            <span class="req-traffic" data-i18n="req.colTraffic"></span>
-            <span class="req-dur" data-i18n="req.colDuration"></span>
-            <span data-i18n="req.colStatus"></span>
-          </div>
-          <div id="req-list"></div>
-        </div>
       </section>
 
       <!-- ================= 客户端设置 (SETTINGS) ================= -->
@@ -1650,15 +1112,42 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
         </div>
 
         <div class="field">
+          <label data-i18n="settings.onfail"></label>
+          <select id="set-onfail">
+            <option value="direct"></option>
+            <option value="block"></option>
+          </select>
+          <p class="hint" data-i18n="settings.onfail.b"></p>
+        </div>
+
+        <div class="field">
           <label data-i18n="settings.dns"></label>
           <input type="text" id="set-dns" placeholder="local">
           <p class="hint" data-i18n="settings.dns.b"></p>
         </div>
 
         <div class="field">
-          <label data-i18n="settings.dnsRemote"></label>
-          <input type="text" id="set-dns-remote" placeholder="https://1.1.1.1/dns-query">
-          <p class="hint" data-i18n="settings.dnsRemote.b"></p>
+          <div class="check-row">
+            <div class="check-row-info">
+              <b data-i18n="settings.autoroutes"></b>
+              <span data-i18n="settings.autoroutesHint"></span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-autoroutes">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="check-row">
+            <div class="check-row-info">
+              <b data-i18n="settings.autodomains"></b>
+              <span data-i18n="settings.autodomainsHint"></span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-autodomains">
+              <span class="slider"></span>
+            </label>
+          </div>
         </div>
 
         <div class="toolbar">
@@ -1710,202 +1199,7 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
   </div>
 </div>
 
-<!-- 2. Add / Edit Node Modal -->
-<div class="veil" id="node-modal-veil" hidden>
-  <div class="prompt-box" role="dialog" aria-modal="true" style="max-width:620px; max-height:90vh; overflow:auto;">
-    <div style="font-size:16px; font-weight:700; color:var(--ink); margin-bottom:14px;" id="node-modal-title"></div>
-    <div id="node-link-section" style="margin-bottom:14px;">
-      <label style="display:block; font-size:11.5px; font-weight:600; color:var(--dim); margin-bottom:4px;" data-i18n="nodes.pasteLink"></label>
-      <textarea id="node-url-input" rows="3" spellcheck="false" placeholder="vless://…  vmess://…  ss://…  trojan://…  hy2://…  tuic://…" style="font-family:var(--mono); font-size:12px;"></textarea>
-      <div style="font-size:11px; color:var(--faint); text-align:center; margin-top:8px;" data-i18n="nodes.orManual"></div>
-    </div>
-    <div class="form-grid" id="node-form">
-      <div>
-        <label class="f" data-i18n="nodes.type"></label>
-        <select id="node-type-input">
-          <option value="vless">VLESS</option>
-          <option value="vmess">VMess</option>
-          <option value="trojan">Trojan</option>
-          <option value="shadowsocks">Shadowsocks</option>
-          <option value="hysteria2">Hysteria2</option>
-          <option value="tuic">TUIC</option>
-          <option value="anytls">AnyTLS</option>
-          <option value="socks">SOCKS5</option>
-          <option value="http">HTTP</option>
-        </select>
-      </div>
-      <div class="" data-types="">
-        <label class="f" data-i18n="nodes.nodeName"></label>
-        <input type="text" id="node-name-input" placeholder="HongKong-01" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="span2" style="display:grid; grid-template-columns:3fr 1fr; gap:10px;">
-        <div><label class="f" data-i18n="nodes.server"></label><input type="text" id="node-server-input" placeholder="example.com" spellcheck="false"></div>
-        <div><label class="f" data-i18n="nodes.port"></label><input type="number" id="node-port-input" placeholder="443" min="1" max="65535"></div>
-      </div>
-      <div class="span2" data-types="vless vmess tuic">
-        <label class="f" data-i18n="nodes.uuid"></label>
-        <input type="text" id="node-uuid-input" placeholder="b831381d-6324-4d53-ad4f-8cda48b30811" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="socks http">
-        <label class="f" data-i18n="nodes.username"></label>
-        <input type="text" id="node-user-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="trojan shadowsocks hysteria2 tuic anytls socks http">
-        <label class="f" data-i18n="nodes.password"></label>
-        <input type="text" id="node-pass-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div data-types="shadowsocks">
-        <label class="f" data-i18n="nodes.method"></label>
-        <select id="node-method-input">
-          <option>2022-blake3-aes-128-gcm</option><option>2022-blake3-aes-256-gcm</option><option>2022-blake3-chacha20-poly1305</option>
-          <option>aes-128-gcm</option><option>aes-256-gcm</option><option>chacha20-ietf-poly1305</option><option>xchacha20-ietf-poly1305</option>
-          <option>none</option>
-        </select>
-      </div>
-      <div data-types="vmess">
-        <label class="f" data-i18n="nodes.security"></label>
-        <select id="node-security-input">
-          <option value="">auto</option><option>aes-128-gcm</option><option>chacha20-poly1305</option><option>none</option><option>zero</option>
-        </select>
-      </div>
-      <div class="" data-types="vmess">
-        <label class="f" data-i18n="nodes.alterId"></label>
-        <input type="number" id="node-alterid-input" placeholder="0" autocomplete="off" spellcheck="false">
-      </div>
-      <div data-types="vless">
-        <label class="f" data-i18n="nodes.flow"></label>
-        <select id="node-flow-input"><option value="">—</option><option>xtls-rprx-vision</option></select>
-      </div>
-      <div class="inline" data-types="vmess vless http socks">
-        <label class="switch"><input type="checkbox" id="node-tls-input"><span class="slider"></span></label>
-        <span>TLS</span>
-      </div>
-      <div class="" data-types="trojan hysteria2 tuic anytls tls">
-        <label class="f" data-i18n="nodes.sni"></label>
-        <input type="text" id="node-sni-input" placeholder="example.com" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="inline" data-types="trojan hysteria2 tuic anytls tls">
-        <label class="switch"><input type="checkbox" id="node-insecure-input"><span class="slider"></span></label>
-        <span data-i18n="nodes.allowInsecure"></span>
-      </div>
-      <div class="span2" data-types="trojan vmess vless">
-        <label class="f" data-i18n="nodes.transport"></label>
-        <select id="node-transport-input">
-          <option value="">TCP</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option>
-          <option value="http">HTTP/2</option><option value="httpupgrade">HTTPUpgrade</option>
-        </select>
-      </div>
-      <div class="" data-types="ws http httpupgrade">
-        <label class="f" data-i18n="nodes.path"></label>
-        <input type="text" id="node-path-input" placeholder="/" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="ws http httpupgrade">
-        <label class="f" data-i18n="nodes.host"></label>
-        <input type="text" id="node-host-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="span2" data-types="grpc">
-        <label class="f" data-i18n="nodes.serviceName"></label>
-        <input type="text" id="node-service-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="shadowsocks">
-        <label class="f" data-i18n="nodes.plugin"></label>
-        <input type="text" id="node-plugin-input" placeholder="obfs-local" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="shadowsocks">
-        <label class="f" data-i18n="nodes.pluginOpts"></label>
-        <input type="text" id="node-plugin-opts-input" placeholder="obfs=http;obfs-host=example.com" autocomplete="off" spellcheck="false">
-      </div>
-      <div data-types="hysteria2">
-        <label class="f" data-i18n="nodes.obfs"></label>
-        <select id="node-obfs-input"><option value="">—</option><option>salamander</option></select>
-      </div>
-      <div class="" data-types="hysteria2">
-        <label class="f" data-i18n="nodes.obfsPassword"></label>
-        <input type="text" id="node-obfs-pass-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="hysteria2">
-        <label class="f" data-i18n="nodes.upMbps"></label>
-        <input type="number" id="node-up-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="hysteria2">
-        <label class="f" data-i18n="nodes.downMbps"></label>
-        <input type="number" id="node-down-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div data-types="tuic">
-        <label class="f" data-i18n="nodes.congestion"></label>
-        <select id="node-cc-input"><option value="">cubic</option><option>bbr</option><option>new_reno</option></select>
-      </div>
-      <div data-types="tuic">
-        <label class="f" data-i18n="nodes.udpRelay"></label>
-        <select id="node-udp-relay-input"><option value="">native</option><option>quic</option></select>
-      </div>
-      <details class="more span2" data-types="trojan hysteria2 tuic anytls tls">
-        <summary data-i18n="nodes.advancedTLS"></summary>
-        <div class="form-grid">
-      <div class="" data-types="">
-        <label class="f" data-i18n="nodes.alpn"></label>
-        <input type="text" id="node-alpn-input" placeholder="h2,http/1.1" autocomplete="off" spellcheck="false">
-      </div>
-          <div>
-            <label class="f" data-i18n="nodes.fingerprint"></label>
-            <select id="node-fp-input"><option value="">—</option><option>chrome</option><option>firefox</option><option>safari</option><option>ios</option><option>edge</option><option>random</option></select>
-          </div>
-      <div class="span2" data-types="vless">
-        <label class="f" data-i18n="nodes.realityKey"></label>
-        <input type="text" id="node-pbk-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="" data-types="vless">
-        <label class="f" data-i18n="nodes.realityShortId"></label>
-        <input type="text" id="node-sid-input" placeholder="" autocomplete="off" spellcheck="false">
-      </div>
-        </div>
-      </details>
-    </div>
-    <div style="margin-top:18px; display:flex; gap:8px; align-items:center; justify-content:flex-end;">
-      <span class="note bad" id="node-modal-err" style="flex:1;"></span>
-      <button class="act quiet" id="node-modal-cancel" data-i18n="nodes.cancel"></button>
-      <button class="act primary" id="node-modal-save" data-i18n="nodes.save"></button>
-    </div>
-  </div>
-</div>
-
-<!-- 3. Add / Edit Subscription Modal -->
-<div class="veil" id="sub-modal-veil" hidden>
-  <div class="prompt-box" role="dialog" aria-modal="true" style="max-width:480px">
-    <div style="font-size:16px; font-weight:700; color:var(--ink); margin-bottom:14px;" id="sub-modal-title"></div>
-    <div style="display:flex; flex-direction:column; gap:12px;">
-      <div>
-        <label style="display:block; font-size:11.5px; font-weight:600; color:var(--dim); margin-bottom:4px;" data-i18n="nodes.subURL"></label>
-        <input type="text" id="sub-url-input" placeholder="https://example.com/api/v1/client/subscribe?token=…" style="font-family:var(--mono);">
-      </div>
-      <div>
-        <label style="display:block; font-size:11.5px; font-weight:600; color:var(--dim); margin-bottom:4px;" data-i18n="nodes.subName"></label>
-        <input type="text" id="sub-name-input" data-i18n-ph="nodes.subNamePh">
-      </div>
-      <div class="check-row" style="margin:0;">
-        <div class="check-row-info">
-          <b data-i18n="nodes.autoUpdate"></b>
-          <span data-i18n="nodes.autoUpdateHint"></span>
-        </div>
-        <label class="switch">
-          <input type="checkbox" id="sub-auto-input" checked>
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div>
-        <label style="display:block; font-size:11.5px; font-weight:600; color:var(--dim); margin-bottom:4px;" data-i18n="nodes.updateHours"></label>
-        <input type="number" id="sub-hours-input" min="1" max="720" placeholder="24">
-      </div>
-    </div>
-    <div style="margin-top:18px; display:flex; gap:8px; align-items:center; justify-content:flex-end;">
-      <span class="note bad" id="sub-modal-err" style="flex:1;"></span>
-      <button class="act quiet" id="sub-modal-cancel" data-i18n="nodes.cancel"></button>
-      <button class="act primary" id="sub-modal-save" data-i18n="nodes.save"></button>
-    </div>
-  </div>
-</div>
-
-<!-- 4. TUN Service Requirement Modal -->
+<!-- 2. TUN Service Requirement Modal -->
 <div class="veil" id="tun-service-modal-veil" hidden>
   <div class="prompt-box" role="dialog" aria-modal="true" style="max-width:500px">
     <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
@@ -1919,14 +1213,14 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
     </div>
     <div style="font-size:13px; color:var(--dim); line-height:1.6; margin-bottom:18px; white-space:pre-line;" data-i18n="service.tunNeedsServiceDesc"></div>
     <div style="display:flex; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap;">
-      <button class="act quiet" id="tun-modal-cancel" data-i18n="nodes.cancel"></button>
+      <button class="act quiet" id="tun-modal-cancel" data-i18n="cancel"></button>
       <button class="act" id="tun-modal-proxy" data-i18n="service.switchToProxy"></button>
       <button class="act primary" id="tun-modal-install" data-i18n="service.installNow"></button>
     </div>
   </div>
 </div>
 
-<!-- 5. Service Transition Overlay -->
+<!-- 3. Service Transition Overlay -->
 <div class="veil" id="transition-veil" hidden>
   <div class="prompt-box transition-box" id="transition-box" role="dialog" aria-modal="true" aria-live="polite" style="max-width:420px">
     <div class="mark">
@@ -1985,39 +1279,17 @@ async function api(path, opts = {}) {
 /* --- Language Strings -------------------------------------------------- */
 const STRINGS = {
   zh: {
-    "nav.overviewGroup": "概览", "nav.monitorGroup": "监控", "nav.systemGroup": "系统",
-    "nav.home": "首页", "nav.tunnels": "隧道管理", "nav.nodes": "节点与订阅",
-    "nav.rules": "网关规则", "nav.logs": "隧道日志", "nav.requests": "请求日志",
+    "nav.overviewGroup": "概览", "nav.systemGroup": "系统",
+    "nav.home": "首页", "nav.tunnels": "隧道管理",
+
     "nav.settings": "客户端设置",
     "nav.config": "运行配置",
-
-    "bar.tunnels": "隧道", "bar.ingress": "入口", "bar.onfail": "故障处理",
     "bar.langTitle": "切换语言", "bar.themeTitle": "切换主题",
     "bar.tun": "TUN 网卡", "bar.proxy": "代理端口", "bar.none": "无",
-
-    "phase.setup": "未导入配置", "phase.idle": "未连接", "phase.connecting": "连接中…",
+    "phase.idle": "未连接", "phase.connecting": "连接中…",
     "phase.connected": "已连接", "phase.failed": "连接失败",
-    "home.phaseIdleSub": "点击右侧按钮启动代理与路由引擎",
-    "home.phaseConnectingSub": "正在启动路由引擎…",
-    "home.phaseConnectedSub": "路由引擎运行中",
-    "home.phaseFailedSub": "路由引擎启动失败，请检查配置",
-
     "home.connect": "一键连接", "home.disconnect": "断开连接", "home.connecting": "连接中…", "home.disconnecting": "正在断开…", "home.retry": "重试连接",
-    "home.statMode": "路由模式", "home.statIngress": "流量入口", "home.statProxy": "代理出口",
-    "home.modeSelectTitle": "路由模式切换",
-    "home.modeSelectSub": "企业网关的规则始终优先；其余流量按这里选的模式走",
-    "home.manageNodes": "管理节点与订阅 →",
-
-    "mode.title": "路由模式",
-    "mode.rule": "规则分流",
-    "mode.global": "全局代理",
-    "mode.direct": "全局直连",
-    "mode.directBadge": "不用代理",
-    "mode.ruleBadge": "默认模式",
-    "mode.globalBadge": "全部代理",
-    "mode.directDesc": "企业网关之外的流量全部直连，不使用代理。",
-    "mode.ruleDesc": "按分流规则选择代理或直连，未匹配的直连。",
-    "mode.globalDesc": "企业网关之外的流量全部经代理出口。",
+    "home.statIngress": "流量入口",
 
     "service.title": "后台提权服务",
     "service.install": "一键安装服务",
@@ -2065,76 +1337,32 @@ const STRINGS = {
     "service.transitionStalledSub": "服务已安装但接口还没有响应，客户端会在后台继续尝试接管；也可以稍后重新打开窗口。",
     "service.transitionFailedTitle": "操作没有完成",
     "service.transitionClose": "知道了",
-
-    "nodes.title": "节点与订阅",
-    "nodes.sub": "支持 VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / AnyTLS / SOCKS / HTTP 节点，以及 Clash 与通用 Base64 订阅。点击节点即可选用。",
-    "nodes.addNode": "添加节点", "nodes.addSub": "添加订阅",
-    "nodes.pingAll": "一键测速", "nodes.updateAllSubs": "更新全部订阅",
-    "nodes.subsTitle": "订阅列表", "nodes.nodesTitle": "全部节点",
-    "nodes.emptySubs": "暂无订阅，点击上方按钮添加订阅链接。",
-    "nodes.emptyNodes": "暂无节点。可以粘贴分享链接添加，或导入订阅。",
-    "nodes.ping": "测速", "nodes.edit": "编辑", "nodes.delete": "删除", "nodes.update": "更新",
-    "nodes.nodeCount": "%d 个节点", "nodes.lastUpdated": "更新于 %s", "nodes.neverUpdated": "尚未更新",
-    "nodes.testing": "测速中…", "nodes.timeout": "超时",
-    "nodes.modalAddNode": "添加节点", "nodes.modalEditNode": "编辑节点",
-    "nodes.pasteLink": "粘贴分享链接（可一次粘贴多条，每行一条）", "nodes.orManual": "或手动填写参数",
-    "nodes.nodeName": "节点名称", "nodes.server": "服务器地址", "nodes.port": "端口",
-    "nodes.password": "密码", "nodes.sni": "SNI (域名)",
-    "nodes.allowInsecure": "允许不安全证书 (Skip Cert Verify)",
-    "nodes.modalAddSub": "添加订阅",
-    "nodes.subName": "名称（可选）", "nodes.subURL": "订阅地址（Clash / Base64 / 分享链接列表）",
-    "nodes.save": "保存", "nodes.cancel": "取消",
-    "nodes.updating": "正在更新订阅…", "nodes.updated": "订阅已更新",
-    "nodes.activeProxy": "当前代理出口", "nodes.noActiveProxy": "直连（未使用代理）", "nodes.active": "当前使用",
-
     "tunnels.title": "隧道管理",
     "tunnels.subManual": "每条隧道独立运行与认证。路由和 DNS 由 VPN 自行下发并自动注入分流规则。",
     "tunnels.empty": "暂无隧道配置。请检查 Bundle 中的隧道列表。",
+    "tunnels.notConnected": "尚未连接。连接网关后，这里会列出可用的隧道。",
     "tunnels.up": "在线", "tunnels.down": "离线", "tunnels.stopped": "已停止",
     "tunnels.start": "启动", "tunnels.stop": "停止", "tunnels.logs": "查看日志",
     "tunnels.refresh": "刷新状态", "tunnels.updated": "更新于 %s", "tunnels.never": "尚未读取",
     "tunnels.routes": "路由", "tunnels.dns": "DNS", "tunnels.search": "搜索域",
     "tunnels.tcpdns": "DNS 走 TCP", "tunnels.nothing": "尚未上报路由信息",
-
     "rules.title": "分流规则",
     "rules.sub": "规则按从上到下顺序匹配。自定义规则优先级高于隧道自动下发规则。",
-    "rules.empty": "没有自定义规则。流量按各隧道上报的路由分流，其余流量直连。",
     "rules.add": "新增规则", "rules.apply": "应用并保存", "rules.revert": "放弃改动",
     "rules.matcher": "+ 匹配条件", "rules.delete": "删除规则", "rules.dropMatcher": "移除此条件",
     "rules.dirty": "有未保存的改动", "rules.applying": "正在应用规则…", "rules.saved": "规则已成功应用",
     "rules.auto": "自动下发", "rules.custom": "自定义", "rules.enable": "启用", "rules.disable": "禁用",
     "rules.disabled": "已禁用", "rules.autoHint": "由内网隧道自动上报，优先级低于自定义规则，不可直接编辑。",
     "m.domain_suffix": "域名后缀", "m.domain": "完整域名", "m.domain_keyword": "域名关键字",
-    "m.ip_cidr": "IP 网段", "m.port": "目标端口",
+    "m.ip_cidr": "IP 网段", "m.port": "目标端口", "m.process_name": "进程名",
     "ph.domain": "corp.example.com, internal.corp", "ph.ip_cidr": "10.20.0.0/16, 192.168.1.0/24",
     "ph.port": "443, 8443",
-    "t.direct": "直连 (Direct)", "t.block": "阻断 (Block)", "t.proxy": "默认代理 (Proxy)",
+    "t.direct": "直连 (Direct)", "t.block": "阻断 (Block)",
     "t.tunnelPrefix": "[隧道] ",
-
     "logs.title": "运行日志", "logs.sub": "实时读取服务端各隧道容器及客户端路由引擎的输出日志。",
     "logs.refresh": "刷新日志", "logs.reconnect": "重连隧道", "logs.pick": "请在上方下拉列表选择隧道查看日志。",
     "logs.empty": "暂无日志输出。", "logs.reconnecting": "正在发起重连 %s…",
-
-    "req.title": "请求日志", "req.sub": "最近经过客户端的连接：命中哪条规则、从哪个出口出去、用了多少流量。默认关闭，开启后才记录；记录只保存在内存中，断开连接后清空。",
-    "req.recordTitle": "开启后记录最近的请求", "req.recording": "记录中", "req.paused": "未记录",
-    "req.filter": "筛选主机、规则或出口",
-    "req.clear": "清空",
-    "req.count": "共 %s 条（最多保留 %s 条）",
-    "req.filtered": "显示 %s / 共 %s 条",
-    "req.emptyOff": "记录已关闭。打开左上角的开关后，最近的连接会显示在这里。",
-    "req.empty": "还没有记录到请求。",
-    "req.emptyFilter": "没有符合筛选条件的请求。",
-    "req.cleared": "已清空",
-    "req.colTime": "时间", "req.colTarget": "目标", "req.colRule": "命中规则",
-    "req.colOut": "出口", "req.colTraffic": "流量", "req.colDuration": "耗时", "req.colStatus": "状态",
-    "req.final": "默认出口", "req.active": "进行中", "req.done": "完成", "req.blocked": "已拦截", "req.failed": "失败",
-    "req.outDirect": "直连", "req.outBlock": "拦截", "req.outProxy": "代理", "req.outAuto": "自动选择",
-    "req.outTunnel": "隧道 %s", "req.outNode": "节点 %s",
-    "req.tipInbound": "入口", "req.tipSource": "来源", "req.tipAddress": "地址",
-    "req.tipRule": "规则", "req.tipChain": "链路", "req.tipError": "错误",
-
-    "settings.title": "客户端设置", "settings.sub": "流量接管方式、DNS 等全局设置。改动会立即生效，已连接时会自动重建路由引擎。",
-
+    "settings.title": "客户端设置",
     "settings.ingress": "流量接管方式", "settings.tun": "TUN 虚拟网卡", "settings.tun.b": "全自动接管整机网络流量，需管理员权限",
     "settings.proxy": "本地代理端口", "settings.proxy.b": "提供本地 HTTP/SOCKS5 代理端口，无需系统权限",
     "settings.tunAdvanced": "TUN 高级设置",
@@ -2147,20 +1375,16 @@ const STRINGS = {
     "settings.tunAdvanced.b": "和其他代理、加速器（如游戏加速器）同时使用出问题时再改：先确认网络栈是 gvisor（Windows 默认就是）；还不行，把出口网卡固定为实际上网的网卡（有线/Wi-Fi），避免本客户端的连接被别的软件的虚拟网卡截走。严格路由会阻止流量绕开本客户端，更彻底，但也更容易和其他软件冲突。",
     "settings.proxyListen": "代理监听地址", "settings.onfail": "内网隧道离线时",
     "settings.onfail.b": "直连：离线流量正常外网直连。阻断：阻断内网请求，避免涉密请求泄漏。",
-    "settings.dns": "本地 DNS", "settings.dns.b": "直连流量和节点地址的解析器。local 代表系统默认 DNS，也可填 https://223.5.5.5/dns-query 等。",
     "settings.autoroutes": "自动路由转换", "settings.autoroutesHint": "自动将内网隧道上报的 IP 网段转为路由规则",
     "settings.autodomains": "自动搜索域转换", "settings.autodomainsHint": "自动将内网隧道上报的域名后缀转为路由规则",
     "settings.save": "保存设置", "settings.saved": "设置已保存并生效",
-
     "config.title": "运行配置", "config.sub": "路由引擎当前正在执行的底层完整 JSON 配置。",
     "setup.title": "导入 client.json", "setup.sub": "client.json 由服务端签发，包含网关地址与证书。连接旧版服务端，或需要更换网关时使用。",
     "setup.s1.t": "1. 服务端生成配置", "setup.s1.b": "在 vpn-gateway-server 运行机器上执行命令导出：",
     "setup.s2.t": "2. 导入", "setup.s2.b": "选择文件即可导入，也可以粘贴内容：",
-
     "setup.pick": "选择 client.json 文件…", "setup.or": "或直接粘贴配置内容",
     "setup.paste": "{\n  \"version\": 1,\n  \"server\": { … },\n  \"tunnels\": [ … ]\n}",
     "setup.save": "导入粘贴的内容", "setup.empty": "请先选择文件或粘贴 Bundle 内容。", "setup.done": "配置已导入",
-
     "auth.username": "用户名", "auth.password": "密码",
     "prompt.later": "稍后处理", "prompt.send": "提交验证", "prompt.clear": "清除重选", "prompt.expires": "%s 后过期", "prompt.expired": "验证已过期",
     "dur.m": "%d分", "dur.s": "%d秒",
@@ -2175,34 +1399,8 @@ const STRINGS = {
     "k.vnc.t": "图形界面登录 (VNC)", "k.vnc.w": "该隧道需要图形交互认证。",
     "auth.generic": "安全认证挑战",
 
-    "nav.proxyGroup": "代理",
-    "nav.gatewayGroup": "企业网关",
-    "nav.gateway": "网关连接",
-    "nav.proxyRules": "分流规则",
-    "home.statGateway": "企业网关",
-    "gw.title": "企业网关",
-    "gw.sub": "连接公司的 vpn-gateway 服务端，把访问内网的流量交给对应的 VPN 隧道。它的规则优先于代理分流规则，可以单独开关。",
-    "gw.switchTitle": "企业网关开关",
-    "gw.manage": "管理",
-    "gw.settingsTitle": "路由选项",
-    "gw.unconfigured": "未配置",
-    "gw.off": "已关闭",
-    "gw.idle": "随连接启动",
-    "gw.connecting": "连接中…",
-    "gw.connected": "已连接",
-    "gw.failed": "连接失败",
-    "gw.subUnconfigured": "尚未配置企业网关。填写网关地址登录，或导入服务端签发的 client.json。",
-    "gw.subOff": "已关闭。内网流量不会走 VPN 隧道，代理功能不受影响。",
-    "gw.subIdle": "已开启，将随路由引擎一起连接。打开开关可一键连接。",
-    "gw.subConnecting": "正在登录网关服务端…",
-    "gw.subConnected": "%s 条隧道在线（共 %s 条）",
-    "gw.subFailed": "网关连接失败，代理功能不受影响。",
-    "gw.server": "服务端",
-    "gw.tunnelsUp": "在线隧道",
     "gw.user": "账号",
-    "gw.importNow": "去配置",
-    "gw.signedOut": "未登录",
-    "gw.subSignedOut": "登录后即可使用企业网关。",
+
     "gw.account": "服务器与账号",
     "gw.address": "网关地址",
     "gw.addressPh": "gw.example.com 或 http://10.0.0.1:8642",
@@ -2220,112 +1418,45 @@ const STRINGS = {
     "gw.passEmpty": "请填写当前密码和新密码。",
     "gw.passMismatch": "两次输入的新密码不一致。",
     "gw.passChanged": "密码已修改",
-    "gw.saved": "路由选项已保存",
-    "home.statGatewayOff": "未启用",
-    "nodes.modalEditSub": "编辑订阅",
-    "nodes.subNamePh": "留空则使用订阅域名",
-    "nodes.autoUpdate": "自动更新",
-    "nodes.autoUpdateHint": "按设定间隔在后台重新拉取订阅",
-    "nodes.updateHours": "更新间隔（小时）",
-    "nodes.pickAuto": "自动选择",
-    "nodes.pickDirect": "直连",
-    "nodes.autoNow": "自动选择 · %s",
-    "nodes.autoPending": "自动选择（测速中）",
-    "nodes.allSources": "全部来源",
-    "nodes.customSource": "自建节点",
-    "nodes.sortDefault": "默认排序",
-    "nodes.sortLatency": "按延迟",
-    "nodes.sortName": "按名称",
-    "nodes.filter": "搜索节点",
-    "nodes.unsupported": "不可用",
-    "nodes.type": "协议",
-    "nodes.uuid": "UUID",
-    "nodes.username": "用户名",
-    "nodes.method": "加密方式",
-    "nodes.security": "加密",
-    "nodes.alterId": "Alter ID",
-    "nodes.flow": "流控 (flow)",
-    "nodes.transport": "传输方式",
-    "nodes.path": "路径",
-    "nodes.host": "Host",
-    "nodes.serviceName": "gRPC 服务名",
-    "nodes.plugin": "插件",
-    "nodes.pluginOpts": "插件参数",
-    "nodes.obfs": "混淆",
-    "nodes.obfsPassword": "混淆密码",
-    "nodes.upMbps": "上行 Mbps",
-    "nodes.downMbps": "下行 Mbps",
-    "nodes.congestion": "拥塞控制",
-    "nodes.udpRelay": "UDP 中继",
-    "nodes.advancedTLS": "TLS 高级选项（ALPN / 指纹 / Reality）",
-    "nodes.alpn": "ALPN",
-    "nodes.fingerprint": "TLS 指纹",
-    "nodes.realityKey": "Reality 公钥",
-    "nodes.realityShortId": "Reality Short ID",
-    "nodes.used": "已用 %s / %s",
-    "nodes.expires": "到期 %s",
-    "nodes.unlimited": "不限量",
-    "nodes.added": "已添加 %d 个节点",
-    "prules.title": "分流规则",
-    "prules.sub": "普通代理的分流规则，在规则模式下从上到下匹配。企业网关的规则总是先于这里匹配。",
-    "prules.order": "匹配顺序：",
-    "prules.orderGateway": "企业网关规则",
-    "prules.orderRules": "分流规则",
-    "prules.orderFinal": "默认直连",
-    "prules.modeGlobal": "当前是全局代理模式：除企业网关外的流量都走代理，分流规则暂不生效。",
-    "prules.modeDirect": "当前是全局直连模式：除企业网关外的流量都直连，分流规则暂不生效。",
-    "prules.setsMissing": "以下规则集暂时下载失败，用到它们的规则先被跳过，连接后会通过代理重试：%s",
-    "prules.empty": "没有分流规则，规则模式下所有流量直连。可以点“导入常用规则”快速开始。",
-    "prules.preset": "导入常用规则",
-    "prules.presetConfirm": "用常用规则（局域网与国内直连、国外走代理）替换当前的分流规则？",
-    "prules.up": "上移",
-    "prules.down": "下移",
-    "m.geosite": "GeoSite 分类",
-    "m.geoip": "GeoIP 地区",
-    "m.process_name": "进程名",
-    "ph.geosite": "cn, geolocation-!cn, google",
-    "ph.geoip": "cn, us, jp",
-    "ph.process_name": "chrome.exe, Telegram",
-    "t.auto": "自动选择 (Auto)",
-    "t.nodePrefix": "[节点] ",
-    "settings.dnsRemote": "远程 DNS",
-    "settings.dnsRemote.b": "走代理的域名经代理出口用这个解析器查询，避免泄漏与污染。填 local 表示不使用远程解析。",
-    "loading": "加载中…", "notoken": "此页面需要客户端启动时携带的 Token，请使用客户端打开。"
+
+    "loading": "加载中…", "notoken": "此页面需要客户端启动时携带的 Token，请使用客户端打开。",
+    "nav.manageGroup": "管理",
+    "nav.rules": "分流规则",
+    "nav.logs": "运行日志",
+    "nav.gateway": "网关与账号",
+    "phase.setup": "未配置网关",
+    "home.phaseSetupSub": "请先在“网关与账号”页面登录网关，或导入服务端签发的 client.json",
+    "home.phaseSignedOutSub": "尚未登录网关，登录后即可连接",
+    "home.phaseIdleSub": "网关配置就绪，随时可以一键启动连接",
+    "home.phaseConnectingSub": "正在连接网关并初始化各隧道…",
+    "home.phaseConnectedSub": "隧道及路由引擎正常运行中",
+    "home.phaseFailedSub": "网关连接发生错误，请检查网络或配置",
+    "home.importNow": "去配置网关",
+    "home.signIn": "去登录",
+    "home.statTunnels": "在线隧道",
+    "gw.title": "网关与账号",
+    "gw.sub": "公司网关的地址与登录账号。登录后即可一键连接内网隧道。",
+    "settings.sub": "改动会立即生效并自动持久化。已连接时会平滑重建路由引擎。",
+    "settings.dns": "默认 DNS 解析器",
+    "settings.dns.b": "local 代表使用系统默认 DNS，也可配置 https://223.5.5.5/dns-query 等公共 DoH",
+    "rules.empty": "没有分流规则。隧道上线后会自动下发内网路由，其余流量直连。",
+    "dns.system": "系统默认",
+    "on": "开",
+    "off": "关",
+    "cancel": "取消"
   },
   en: {
-    "nav.overviewGroup": "Overview", "nav.monitorGroup": "Monitor", "nav.systemGroup": "System",
-    "nav.home": "Home", "nav.tunnels": "Tunnels", "nav.nodes": "Nodes & Subs",
-    "nav.rules": "Gateway Rules", "nav.logs": "Tunnel Logs", "nav.requests": "Requests",
+    "nav.overviewGroup": "Overview", "nav.systemGroup": "System",
+    "nav.home": "Home", "nav.tunnels": "Tunnels",
+
     "nav.settings": "Settings",
     "nav.config": "Engine Config",
-
-    "bar.tunnels": "Tunnels", "bar.ingress": "Ingress", "bar.onfail": "On Failure",
     "bar.langTitle": "Switch Language", "bar.themeTitle": "Switch Theme",
     "bar.tun": "TUN", "bar.proxy": "Proxy", "bar.none": "None",
-
-    "phase.setup": "Not Configured", "phase.idle": "Disconnected", "phase.connecting": "Connecting…",
+    "phase.idle": "Disconnected", "phase.connecting": "Connecting…",
     "phase.connected": "Connected", "phase.failed": "Failed",
-    "home.phaseIdleSub": "Press the button to start the proxy and routing engine",
-    "home.phaseConnectingSub": "Starting the routing engine…",
-    "home.phaseConnectedSub": "The routing engine is running",
-    "home.phaseFailedSub": "The routing engine could not start; check the configuration",
-
     "home.connect": "Connect Now", "home.disconnect": "Disconnect", "home.connecting": "Connecting…", "home.disconnecting": "Disconnecting…", "home.retry": "Retry Connection",
-    "home.statMode": "Mode", "home.statIngress": "Ingress", "home.statProxy": "Proxy Outbound",
-    "home.modeSelectTitle": "Traffic Routing Mode",
-    "home.modeSelectSub": "Enterprise gateway rules always come first; everything else follows the mode chosen here",
-    "home.manageNodes": "Manage Nodes & Subs →",
-
-    "mode.title": "Routing Mode",
-    "mode.rule": "Rule Mode",
-    "mode.global": "Global Proxy",
-    "mode.direct": "Direct Mode",
-    "mode.directBadge": "No proxy",
-    "mode.ruleBadge": "Default",
-    "mode.globalBadge": "All Proxy",
-    "mode.directDesc": "Everything outside the enterprise gateway goes direct; no proxy is used.",
-    "mode.ruleDesc": "Routing rules pick proxy or direct; anything unmatched goes direct.",
-    "mode.globalDesc": "Everything outside the enterprise gateway goes through the proxy.",
+    "home.statIngress": "Ingress",
 
     "service.title": "Privileged Helper Service",
     "service.install": "Install Service",
@@ -2373,76 +1504,32 @@ const STRINGS = {
     "service.transitionStalledSub": "It is installed but its interface is not responding yet. The application keeps trying in the background; reopening the window later also works.",
     "service.transitionFailedTitle": "That did not finish",
     "service.transitionClose": "Got it",
-
-    "nodes.title": "Nodes & Subscriptions",
-    "nodes.sub": "VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, SOCKS and HTTP nodes, and Clash or Base64 subscriptions. Click a node to use it.",
-    "nodes.addNode": "Add Node", "nodes.addSub": "Add Subscription",
-    "nodes.pingAll": "Test All Latencies", "nodes.updateAllSubs": "Update All Subs",
-    "nodes.subsTitle": "Subscriptions", "nodes.nodesTitle": "Proxy Nodes",
-    "nodes.emptySubs": "No subscriptions yet. Click above to add one.",
-    "nodes.emptyNodes": "No nodes yet. Paste share links or add a subscription.",
-    "nodes.ping": "Ping", "nodes.edit": "Edit", "nodes.delete": "Delete", "nodes.update": "Update",
-    "nodes.nodeCount": "%d nodes", "nodes.lastUpdated": "Updated %s", "nodes.neverUpdated": "Not updated yet",
-    "nodes.testing": "Testing…", "nodes.timeout": "Timeout",
-    "nodes.modalAddNode": "Add Node", "nodes.modalEditNode": "Edit Node",
-    "nodes.pasteLink": "Paste share links (several at once, one per line)", "nodes.orManual": "or enter parameters manually",
-    "nodes.nodeName": "Node Name", "nodes.server": "Server Address", "nodes.port": "Port",
-    "nodes.password": "Password", "nodes.sni": "SNI (Domain)",
-    "nodes.allowInsecure": "Allow Insecure Certificate (Skip Cert Verify)",
-    "nodes.modalAddSub": "Add Subscription",
-    "nodes.subName": "Name (optional)", "nodes.subURL": "Subscription URL (Clash / Base64 / share links)",
-    "nodes.save": "Save", "nodes.cancel": "Cancel",
-    "nodes.updating": "Updating subscription…", "nodes.updated": "Subscription updated",
-    "nodes.activeProxy": "Active Proxy Outbound", "nodes.noActiveProxy": "Direct (no proxy)", "nodes.active": "Active",
-
     "tunnels.title": "Tunnels",
     "tunnels.subManual": "Each tunnel is dialed independently. Routes and DNS are issued by the VPN and auto-injected into routing rules.",
     "tunnels.empty": "No tunnels configured in the imported bundle.",
+    "tunnels.notConnected": "Not connected. The gateway's tunnels are listed here once it is.",
     "tunnels.up": "Online", "tunnels.down": "Offline", "tunnels.stopped": "Stopped",
     "tunnels.start": "Connect", "tunnels.stop": "Disconnect", "tunnels.logs": "View Logs",
     "tunnels.refresh": "Refresh", "tunnels.updated": "Updated at %s", "tunnels.never": "Not read yet",
     "tunnels.routes": "Routes", "tunnels.dns": "DNS", "tunnels.search": "Search Domains",
     "tunnels.tcpdns": "DNS over TCP", "tunnels.nothing": "No routes reported",
-
     "rules.title": "Routing Rules",
     "rules.sub": "Rules are evaluated from top to bottom. Custom rules take priority over tunnel auto-rules.",
-    "rules.empty": "No custom rules. Traffic follows tunnel routes, and everything else goes direct.",
     "rules.add": "Add Rule", "rules.apply": "Apply & Save", "rules.revert": "Discard Changes",
     "rules.matcher": "+ Matcher", "rules.delete": "Delete", "rules.dropMatcher": "Remove",
     "rules.dirty": "Unsaved changes", "rules.applying": "Applying rules…", "rules.saved": "Rules applied and saved",
     "rules.auto": "Auto", "rules.custom": "Custom", "rules.enable": "Enable", "rules.disable": "Disable",
     "rules.disabled": "Disabled", "rules.autoHint": "Reported automatically by VPN tunnel with lower priority.",
     "m.domain_suffix": "Domain Suffix", "m.domain": "Full Domain", "m.domain_keyword": "Domain Keyword",
-    "m.ip_cidr": "IP CIDR", "m.port": "Target Port",
+    "m.ip_cidr": "IP CIDR", "m.port": "Target Port", "m.process_name": "Process name",
     "ph.domain": "corp.example.com, internal.corp", "ph.ip_cidr": "10.20.0.0/16, 192.168.1.0/24",
     "ph.port": "443, 8443",
-    "t.direct": "Direct", "t.block": "Block", "t.proxy": "Default Proxy",
+    "t.direct": "Direct", "t.block": "Block",
     "t.tunnelPrefix": "[Tunnel] ",
-
     "logs.title": "Logs", "logs.sub": "Real-time output logs from tunnel containers and routing engine.",
     "logs.refresh": "Refresh", "logs.reconnect": "Reconnect Tunnel", "logs.pick": "Select a tunnel from the dropdown above to view logs.",
     "logs.empty": "No logs recorded yet.", "logs.reconnecting": "Reconnecting %s…",
-
-    "req.title": "Requests", "req.sub": "Recent connections through the client: the rule each one matched, where it went and how much it carried. Off by default; entries are kept in memory and dropped when the client disconnects.",
-    "req.recordTitle": "Record recent requests when on", "req.recording": "Recording", "req.paused": "Off",
-    "req.filter": "Filter by host, rule or outbound",
-    "req.clear": "Clear",
-    "req.count": "%s recorded (up to %s kept)",
-    "req.filtered": "Showing %s of %s",
-    "req.emptyOff": "Recording is off. Turn it on with the switch above to see recent connections here.",
-    "req.empty": "No requests recorded yet.",
-    "req.emptyFilter": "No request matches the filter.",
-    "req.cleared": "Cleared",
-    "req.colTime": "Time", "req.colTarget": "Target", "req.colRule": "Rule",
-    "req.colOut": "Outbound", "req.colTraffic": "Traffic", "req.colDuration": "Duration", "req.colStatus": "Status",
-    "req.final": "final", "req.active": "Active", "req.done": "Done", "req.blocked": "Blocked", "req.failed": "Failed",
-    "req.outDirect": "Direct", "req.outBlock": "Block", "req.outProxy": "Proxy", "req.outAuto": "Auto",
-    "req.outTunnel": "Tunnel %s", "req.outNode": "Node %s",
-    "req.tipInbound": "Inbound", "req.tipSource": "From", "req.tipAddress": "Address",
-    "req.tipRule": "Rule", "req.tipChain": "Chain", "req.tipError": "Error",
-
-    "settings.title": "Settings", "settings.sub": "How traffic is captured, DNS and other global settings. Changes apply at once; a running engine is rebuilt.",
-
+    "settings.title": "Settings",
     "settings.ingress": "Traffic Ingress", "settings.tun": "TUN Interface", "settings.tun.b": "Captures all system traffic, requires privileges",
     "settings.proxy": "Local Proxy Port", "settings.proxy.b": "Exposes local HTTP/SOCKS5 proxy port",
     "settings.tunAdvanced": "TUN advanced",
@@ -2455,20 +1542,16 @@ const STRINGS = {
     "settings.tunAdvanced.b": "Change these only if TUN mode misbehaves next to another proxy or accelerator (a game booster, say): make sure the stack is gvisor (the Windows default); if that is not enough, pin the outbound adapter to the one that really reaches the internet (Ethernet/Wi-Fi), so this client's own connections are not taken by another program's virtual adapter. Strict route stops traffic bypassing this client; more thorough, more likely to clash with other software.",
     "settings.proxyListen": "Proxy Listen Address", "settings.onfail": "When Tunnel is Down",
     "settings.onfail.b": "Direct sends intranet traffic directly. Block drops packets to prevent leaks.",
-    "settings.dns": "Local DNS", "settings.dns.b": "Resolves direct traffic and node addresses. local is the system resolver; https://223.5.5.5/dns-query and the like also work.",
     "settings.autoroutes": "Auto Routes", "settings.autoroutesHint": "Convert tunnel reported IP routes into rules automatically",
     "settings.autodomains": "Auto Domains", "settings.autodomainsHint": "Convert tunnel search domains into rules automatically",
     "settings.save": "Save Settings", "settings.saved": "Settings saved successfully",
-
     "config.title": "Engine Config", "config.sub": "Current active JSON configuration executed by routing engine.",
     "setup.title": "Import client.json", "setup.sub": "The client.json a server issues carries its address and certificate. Use it with an older server, or to move to another gateway.",
     "setup.s1.t": "1. Generate Bundle on Server", "setup.s1.b": "Run vgctl on your vpn-gateway-server machine:",
     "setup.s2.t": "2. Import it", "setup.s2.b": "Picking the file imports it. Its contents can be pasted instead:",
-
     "setup.pick": "Pick client.json file…", "setup.or": "or paste contents here",
     "setup.paste": "{\n  \"version\": 1,\n  \"server\": { … },\n  \"tunnels\": [ … ]\n}",
     "setup.save": "Import pasted contents", "setup.empty": "Please pick a file or paste bundle JSON first.", "setup.done": "Bundle imported",
-
     "auth.username": "Username", "auth.password": "Password",
     "prompt.later": "Later", "prompt.send": "Submit", "prompt.clear": "Clear", "prompt.expires": "Expires in %s", "prompt.expired": "Challenge expired",
     "dur.m": "%dm ", "dur.s": "%ds",
@@ -2483,34 +1566,8 @@ const STRINGS = {
     "k.vnc.t": "Graphical VNC Login", "k.vnc.w": "This gateway requires graphical desktop login.",
     "auth.generic": "Security Challenge",
 
-    "nav.proxyGroup": "Proxy",
-    "nav.gatewayGroup": "Enterprise Gateway",
-    "nav.gateway": "Gateway",
-    "nav.proxyRules": "Routing Rules",
-    "home.statGateway": "Gateway",
-    "gw.title": "Enterprise Gateway",
-    "gw.sub": "Connects to your company's vpn-gateway server and hands intranet traffic to its VPN tunnels. Its rules come before the proxy rules, and it has a switch of its own.",
-    "gw.switchTitle": "Enterprise gateway",
-    "gw.manage": "Manage",
-    "gw.settingsTitle": "Routing options",
-    "gw.unconfigured": "Not configured",
-    "gw.off": "Off",
-    "gw.idle": "Starts on connect",
-    "gw.connecting": "Connecting…",
-    "gw.connected": "Connected",
-    "gw.failed": "Failed",
-    "gw.subUnconfigured": "No enterprise gateway yet. Log in with its address, or import the client.json its server issued.",
-    "gw.subOff": "Switched off. Intranet traffic does not use the VPN tunnels; proxying is unaffected.",
-    "gw.subIdle": "On; connects together with the routing engine. Flip the switch to connect now.",
-    "gw.subConnecting": "Signing in to the gateway server…",
-    "gw.subConnected": "%s of %s tunnels up",
-    "gw.subFailed": "The gateway could not connect; proxying is unaffected.",
-    "gw.server": "Server",
-    "gw.tunnelsUp": "Tunnels up",
     "gw.user": "Account",
-    "gw.importNow": "Set up",
-    "gw.signedOut": "Signed out",
-    "gw.subSignedOut": "Log in to use the enterprise gateway.",
+
     "gw.account": "Server and account",
     "gw.address": "Gateway address",
     "gw.addressPh": "gw.example.com or http://10.0.0.1:8642",
@@ -2528,77 +1585,32 @@ const STRINGS = {
     "gw.passEmpty": "Enter the current password and a new one.",
     "gw.passMismatch": "The new passwords do not match.",
     "gw.passChanged": "Password changed",
-    "gw.saved": "Routing options saved",
-    "home.statGatewayOff": "Not in use",
-    "nodes.modalEditSub": "Edit Subscription",
-    "nodes.subNamePh": "Leave empty to use the subscription's host",
-    "nodes.autoUpdate": "Update automatically",
-    "nodes.autoUpdateHint": "Fetch the subscription again in the background",
-    "nodes.updateHours": "Update interval (hours)",
-    "nodes.pickAuto": "Auto",
-    "nodes.pickDirect": "Direct",
-    "nodes.autoNow": "Auto · %s",
-    "nodes.autoPending": "Auto (testing)",
-    "nodes.allSources": "All sources",
-    "nodes.customSource": "Custom nodes",
-    "nodes.sortDefault": "Default order",
-    "nodes.sortLatency": "By latency",
-    "nodes.sortName": "By name",
-    "nodes.filter": "Search nodes",
-    "nodes.unsupported": "Unavailable",
-    "nodes.type": "Protocol",
-    "nodes.uuid": "UUID",
-    "nodes.username": "Username",
-    "nodes.method": "Cipher",
-    "nodes.security": "Security",
-    "nodes.alterId": "Alter ID",
-    "nodes.flow": "Flow",
-    "nodes.transport": "Transport",
-    "nodes.path": "Path",
-    "nodes.host": "Host",
-    "nodes.serviceName": "gRPC service name",
-    "nodes.plugin": "Plugin",
-    "nodes.pluginOpts": "Plugin options",
-    "nodes.obfs": "Obfuscation",
-    "nodes.obfsPassword": "Obfuscation password",
-    "nodes.upMbps": "Up Mbps",
-    "nodes.downMbps": "Down Mbps",
-    "nodes.congestion": "Congestion control",
-    "nodes.udpRelay": "UDP relay",
-    "nodes.advancedTLS": "Advanced TLS (ALPN / fingerprint / Reality)",
-    "nodes.alpn": "ALPN",
-    "nodes.fingerprint": "TLS fingerprint",
-    "nodes.realityKey": "Reality public key",
-    "nodes.realityShortId": "Reality short ID",
-    "nodes.used": "Used %s of %s",
-    "nodes.expires": "Expires %s",
-    "nodes.unlimited": "Unlimited",
-    "nodes.added": "Added %d nodes",
-    "prules.title": "Routing Rules",
-    "prules.sub": "The proxy client's rules, matched top to bottom in rule mode. Enterprise gateway rules are always matched before these.",
-    "prules.order": "Matched in order:",
-    "prules.orderGateway": "Gateway rules",
-    "prules.orderRules": "Routing rules",
-    "prules.orderFinal": "Direct",
-    "prules.modeGlobal": "Global mode: everything outside the gateway goes through the proxy, so these rules are not in use.",
-    "prules.modeDirect": "Direct mode: everything outside the gateway goes direct, so these rules are not in use.",
-    "prules.setsMissing": "These rule sets could not be downloaded yet; rules using them are skipped for now and retried through the proxy once connected: %s",
-    "prules.empty": "No routing rules: in rule mode everything goes direct. Import the common rules to get started.",
-    "prules.preset": "Import Common Rules",
-    "prules.presetConfirm": "Replace the current rules with the common set (LAN and China direct, everything abroad through the proxy)?",
-    "prules.up": "Up",
-    "prules.down": "Down",
-    "m.geosite": "GeoSite category",
-    "m.geoip": "GeoIP region",
-    "m.process_name": "Process name",
-    "ph.geosite": "cn, geolocation-!cn, google",
-    "ph.geoip": "cn, us, jp",
-    "ph.process_name": "chrome.exe, Telegram",
-    "t.auto": "Auto",
-    "t.nodePrefix": "[Node] ",
-    "settings.dnsRemote": "Remote DNS",
-    "settings.dnsRemote.b": "Names that leave through the proxy are resolved with this, through the proxy, so they neither leak nor get tampered with. local turns it off.",
-    "loading": "Loading…", "notoken": "Token required. Please open this interface from the link generated by client."
+
+    "loading": "Loading…", "notoken": "Token required. Please open this interface from the link generated by client.",
+    "nav.manageGroup": "Manage",
+    "nav.rules": "Routing Rules",
+    "nav.logs": "Logs",
+    "nav.gateway": "Gateway & Account",
+    "phase.setup": "No gateway yet",
+    "home.phaseSetupSub": "Log in to the gateway under “Gateway & Account” first, or import the client.json its server issued",
+    "home.phaseSignedOutSub": "Nobody is logged in to the gateway; log in to connect",
+    "home.phaseIdleSub": "Configuration ready, click to start the gateway connection",
+    "home.phaseConnectingSub": "Connecting to the gateway and its tunnels…",
+    "home.phaseConnectedSub": "The tunnels and the routing engine are running",
+    "home.phaseFailedSub": "Could not connect to the gateway; check the network and the configuration",
+    "home.importNow": "Set Up Gateway",
+    "home.signIn": "Log In",
+    "home.statTunnels": "Active Tunnels",
+    "gw.title": "Gateway & Account",
+    "gw.sub": "Your company gateway's address and the account you use on it. Once logged in, its tunnels are one click away.",
+    "settings.sub": "Changes take effect immediately and are saved. A running connection is rebuilt in place.",
+    "settings.dns": "Default DNS Resolver",
+    "settings.dns.b": "local uses the system's DNS, or give a DoH resolver such as https://1.1.1.1/dns-query",
+    "rules.empty": "No rules. Tunnels hand down their intranet routes once they are up; everything else goes direct.",
+    "dns.system": "system",
+    "on": "on",
+    "off": "off",
+    "cancel": "Cancel"
   },
 };
 
@@ -2656,22 +1668,16 @@ $("lang").addEventListener("click", () => {
   applyLanguage();
   updateThemeLabel();
   renderedRules = null;
-  renderedProxyRules = null;
   renderedTunnels = null;
   shownPrompt = null;
-  if (pdraft !== null) renderProxyRules(pdraft);
   render(state);
   if (currentPane() === "settings") fillSettings();
-  if (currentPane() === "gateway") fillGatewaySettings();
-  if (currentPane() === "requests") renderRequests(true);
 });
 
 /* --- Pane Navigation --------------------------------------------------- */
 document.querySelectorAll(".rail button[data-pane]").forEach((b) => {
   b.addEventListener("click", () => showPane(b.dataset.pane));
 });
-$("home-change-node-btn").addEventListener("click", () => showPane("nodes"));
-$("home-gw-manage").addEventListener("click", () => showPane("gateway"));
 
 function currentPane() {
   const open = document.querySelector('.pane:not([hidden])');
@@ -2690,42 +1696,31 @@ function showPane(name) {
   });
   if (name === "home") renderHome(state);
   if (name === "tunnels") refreshTunnels();
-  if (name === "nodes") renderNodes(state);
-  if (name === "proxy-rules" && pdraft === null) renderProxyRules(state.proxy_rules);
-  if (name === "gateway") { renderGateway(state); fillGatewaySettings(); }
+  if (name === "gateway") renderGateway(state);
   if (name === "config") loadGeneratedConfig();
   if (name === "logs" && $("log-tunnel").value) loadLogs();
-  if (name === "requests") loadRequestLog();
   if (name === "settings") fillSettings();
 }
 
 /* --- State Management & Render ----------------------------------------- */
-let state = { tunnels: [], prompts: [], rules: [], proxy_rules: [], client: {}, session: { gateway: {} }, subscriptions: [], custom_nodes: [], all_nodes: [] };
+let state = { tunnels: [], prompts: [], rules: [], client: {}, session: { gateway: {} } };
 let draft = null;
-let pdraft = null;
 let shownPrompt = null;
 let renderedRules = null;
-let renderedProxyRules = null;
 let renderedTunnels = null;
-let latencies = {};
 let service = { supported: false };
 
 function gatewayOf(s) {
-  return (s.session && s.session.gateway) || { phase: "unconfigured" };
+  return (s.session && s.session.gateway) || {};
 }
 
 function render(s) {
   s.tunnels = s.tunnels || [];
   s.rules = s.rules || [];
-  s.proxy_rules = s.proxy_rules || [];
   s.prompts = s.prompts || [];
-  s.subscriptions = s.subscriptions || [];
-  s.custom_nodes = s.custom_nodes || [];
-  s.all_nodes = s.all_nodes || [];
-  s.mode = s.mode || "rule";
   s.is_admin = !!s.is_admin;
   s.session = s.session || {};
-  s.session.gateway = s.session.gateway || { phase: "unconfigured" };
+  s.session.gateway = s.session.gateway || {};
   state = s;
 
   renderPhase(s);
@@ -2737,12 +1732,11 @@ function render(s) {
     showPane("home");
   }
 
-  const freshTunnels = JSON.stringify({ tunnels: s.tunnels, is_admin: s.is_admin });
+  const freshTunnels = JSON.stringify({ tunnels: s.tunnels, is_admin: s.is_admin, phase: s.session.phase });
   if (freshTunnels !== renderedTunnels) {
     renderedTunnels = freshTunnels;
     renderTunnels(s.tunnels);
   }
-  renderNodes(s);
   renderLogTunnels(s.tunnels);
   $("log-reconnect").style.display = s.is_admin ? "" : "none";
   stampTunnels(s.at);
@@ -2752,16 +1746,8 @@ function render(s) {
     renderedRules = freshRules;
     renderRules(s.rules);
   }
-  const freshProxyRules = JSON.stringify({ r: s.proxy_rules, n: s.all_nodes.map((n) => n.id + n.name), m: s.mode, e: s.rule_set_errors });
-  if (freshProxyRules !== renderedProxyRules && pdraft === null) {
-    renderedProxyRules = freshProxyRules;
-    renderProxyRules(s.proxy_rules);
-  }
-
   $("c-tunnels").textContent = s.tunnels.length || "";
-  $("c-nodes").textContent = s.all_nodes.length || "";
   $("c-rules").textContent = s.rules.length || "";
-  $("c-proxy-rules").textContent = s.proxy_rules.length || "";
   if (s.version) {
     $("rail-version-text").textContent = s.version;
   }
@@ -2771,9 +1757,23 @@ function render(s) {
 const POWER_SVG = `<svg viewBox="0 0 24 24"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg>`;
 const SPIN_SVG = `<svg class="spin" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>`;
 
+// mustSignIn says whether connecting has to wait for a person: there is no
+// gateway yet, or nobody is signed in to it.
+function mustSignIn(st) {
+  const phase = (st.session && st.session.phase) || "setup";
+  return phase === "setup" || (phase !== "connected" && phase !== "connecting" && !gatewayOf(st).signed_in);
+}
+
+// canStop says whether there is something to disconnect: a connection, or one
+// that was lost and is being tried again and again.
+function canStop(st) {
+  const s = st.session || {};
+  return s.phase === "connected" || (s.phase === "connecting" && !!s.last_error);
+}
+
 function renderPhase(st) {
-  let phase = (st.session && st.session.phase) || "idle";
-  if (phase === "setup") phase = "idle";
+  const phase = (st.session && st.session.phase) || "setup";
+  const signIn = mustSignIn(st);
   const pill = $("bar-status-pill");
   const text = $("bar-phase-text");
 
@@ -2784,16 +1784,18 @@ function renderPhase(st) {
   orb.className = "status-orb " + (phase === "connected" ? "connected" : phase === "connecting" ? "connecting" : phase === "failed" ? "failed" : "");
   $("home-phase-title").textContent = t("phase." + phase);
 
-  const subDesc = phase === "connecting" ? t("home.phaseConnectingSub")
+  const subDesc = phase === "setup" ? t("home.phaseSetupSub")
+                : phase === "connecting" ? (st.session.last_error || t("home.phaseConnectingSub"))
                 : phase === "connected" ? t("home.phaseConnectedSub")
                 : phase === "failed" ? (st.session.last_error || t("home.phaseFailedSub"))
+                : signIn ? t("home.phaseSignedOutSub")
                 : t("home.phaseIdleSub");
   $("home-phase-sub").textContent = subDesc;
 
   const btn = $("home-master-btn");
   const btnText = $("home-master-btn-text");
   const btnSvg = btn.querySelector("svg");
-  if (phase === "connected") {
+  if (canStop(st)) {
     btn.className = "master-btn disconnect";
     btn.disabled = false;
     btnText.textContent = t("home.disconnect");
@@ -2803,6 +1805,11 @@ function renderPhase(st) {
     btn.disabled = true;
     btnText.textContent = t("home.connecting");
     if (btnSvg) btnSvg.outerHTML = SPIN_SVG;
+  } else if (signIn) {
+    btn.className = "master-btn connect";
+    btn.disabled = false;
+    btnText.textContent = phase === "setup" ? t("home.importNow") : t("home.signIn");
+    if (btnSvg) btnSvg.outerHTML = POWER_SVG;
   } else if (phase === "failed") {
     btn.className = "master-btn connect";
     btn.disabled = false;
@@ -2815,23 +1822,17 @@ function renderPhase(st) {
     if (btnSvg) btnSvg.outerHTML = POWER_SVG;
   }
 
-  // The gateway's own panes mean nothing until there is a gateway, and the
-  // logs only to an administrator.
-  const gw = gatewayOf(st);
-  const configured = !!gw.configured;
-  const isAdmin = !!(st && st.is_admin);
+  // The tunnels, their rules and what they compile to mean nothing until there
+  // is a gateway, and the logs only to an administrator.
+  const configured = !!gatewayOf(st).configured;
+  const isAdmin = !!st.is_admin;
   document.querySelectorAll('.rail button[data-pane]').forEach((b) => {
-    if (b.dataset.pane === "logs") {
-      b.hidden = !configured || !isAdmin;
-      return;
-    }
-    if (b.hasAttribute("data-gateway")) b.hidden = !configured;
+    const needs = ["tunnels", "rules", "logs", "config"].includes(b.dataset.pane);
+    b.hidden = (needs && !configured) || (b.dataset.pane === "logs" && !isAdmin);
   });
+  $("rail-manage").hidden = !configured;
   const open = document.querySelector('.rail button[data-pane="' + currentPane() + '"]');
-  if (open && open.hidden) showPane("gateway");
-
-  const dot = $("rail-gw-dot");
-  dot.className = "gw-dot " + (gw.phase === "connected" ? "live" : gw.phase === "connecting" ? "amber" : gw.phase === "failed" ? "down" : "");
+  if (open && open.hidden) showPane("home");
 
   if (phase === "failed" && st.session.last_error) {
     $("home-offline").hidden = false;
@@ -2842,119 +1843,22 @@ function renderPhase(st) {
 }
 
 function renderReadout(s) {
-  const activeMode = s.mode || "rule";
-  document.querySelectorAll(".mode-card").forEach((c) => {
-    c.classList.toggle("active", c.dataset.mode === activeMode);
-  });
-
+  const onOff = (v) => v ? t("on") : t("off");
   const bits = [];
-  bits.push(t("mode.title") + ": " + t("mode." + activeMode));
-  bits.push(t("home.statProxy") + ": " + proxyLabel(s));
   const gw = gatewayOf(s);
-  if (gw.configured) bits.push(t("gw.title") + ": " + t("gw." + gatewayPhase(gw)));
-  if (s.client.dns_default) bits.push("DNS: " + s.client.dns_default);
+  if (gw.username) bits.push(t("gw.user") + ": " + gw.username);
+  if (s.client.dns_default) bits.push("DNS: " + (s.client.dns_default === "local" ? t("dns.system") : s.client.dns_default));
+  bits.push(t("settings.autoroutes") + ": " + onOff(s.client.auto_routes));
+  bits.push(t("settings.autodomains") + ": " + onOff(s.client.auto_domains));
   $("railmeta").textContent = bits.join("\n");
-}
-
-// nodeByTag finds a node from an outbound tag ("node-…").
-function nodeByTag(tag) {
-  if (!tag) return null;
-  const id = tag.replace(/^node-/, "");
-  return (state.all_nodes || []).find((n) => n.id === id) || null;
-}
-
-// proxyLabel says where the proxy group sends traffic: the node chosen, or
-// auto and the node auto has settled on, or direct.
-function proxyLabel(s) {
-  const nodes = s.all_nodes || [];
-  const sel = s.selected_node || "";
-  if (!nodes.length || sel === "direct") return t("nodes.noActiveProxy");
-  if (sel.startsWith("node-")) {
-    const n = nodeByTag(sel);
-    if (n) return n.name;
-  }
-  const settled = nodeByTag(s.auto_now);
-  return settled ? t("nodes.autoNow", settled.name) : t("nodes.autoPending");
-}
-
-// activeNode is the node traffic is actually leaving through, if any.
-function activeNode(s) {
-  const sel = s.selected_node || "";
-  if (sel === "direct") return null;
-  if (sel.startsWith("node-")) return nodeByTag(sel);
-  return nodeByTag(s.auto_now);
 }
 
 /* --- Home Overview Pane Rendering -------------------------------------- */
 function renderHome(s) {
-  const activeMode = s.mode || "rule";
-  $("h-mode-val").textContent = t("mode." + activeMode);
   $("h-ingress-val").textContent = s.client.tun ? t("bar.tun") : s.client.proxy ? t("bar.proxy") : t("bar.none");
-  $("h-proxy-val").textContent = activeMode === "direct" ? t("mode.direct") : proxyLabel(s);
-
-  const gw = gatewayOf(s);
   const wanted = s.tunnels.filter((x) => x.wanted);
-  const up = wanted.filter((x) => x.up).length;
-  $("h-gateway-val").textContent = !gw.configured || gw.phase === "off" ? t("home.statGatewayOff")
-    : gw.phase === "connected" ? up + " / " + wanted.length
-    : t("gw." + gatewayPhase(gw));
-
-  $("home-active-proxy-name").textContent = proxyLabel(s);
-  const n = activeNode(s);
-  const ping = n ? latencies[n.id] : undefined;
-  const pingBadge = $("home-active-proxy-ping");
-  if (ping !== undefined) {
-    pingBadge.hidden = false;
-    pingBadge.className = "badge ping " + latencyClass(ping);
-    pingBadge.textContent = latencyText(ping);
-  } else {
-    pingBadge.hidden = true;
-  }
-
-  // The gateway card: a switch of its own, and a way to it when there is
-  // nothing to switch yet.
-  $("home-gw-badge").textContent = t("gw." + gatewayPhase(gw));
-  $("home-gw-badge").className = "badge " + gatewayBadgeClass(gatewayPhase(gw));
-  $("home-gw-sub").textContent = gatewaySub(s);
-  $("home-gw-switch-wrap").hidden = !gw.configured;
-  $("home-gw-switch").checked = !!gw.enabled;
-  $("home-gw-manage").textContent = !gw.configured ? t("gw.importNow") : gatewayPhase(gw) === "signedOut" ? t("gw.signIn") : t("gw.manage");
-
+  $("h-tunnels-val").textContent = wanted.filter((x) => x.up).length + " / " + wanted.length;
   loadService();
-}
-
-function gatewayBadgeClass(phase) {
-  return phase === "connected" ? "live" : phase === "failed" ? "down" : phase === "connecting" || phase === "signedOut" ? "amber" : phase === "idle" ? "primary" : "";
-}
-
-// Nobody being signed in is why the gateway is not up, whatever it last tried.
-function gatewayPhase(gw) {
-  const out = gw.configured && gw.enabled && !gw.signed_in;
-  return out && gw.phase !== "connected" && gw.phase !== "connecting" ? "signedOut" : gw.phase;
-}
-
-function gatewaySub(s) {
-  const gw = gatewayOf(s);
-  switch (gatewayPhase(gw)) {
-    case "signedOut": return (gw.last_error ? gw.last_error + " " : "") + t("gw.subSignedOut");
-    case "unconfigured": return t("gw.subUnconfigured");
-    case "off": return t("gw.subOff");
-    case "idle": return t("gw.subIdle");
-    case "connecting": return gw.last_error ? t("gw.subConnecting") + " " + gw.last_error : t("gw.subConnecting");
-    case "failed": return t("gw.subFailed") + (gw.last_error ? " " + gw.last_error : "");
-    case "connected": {
-      const wanted = s.tunnels.filter((x) => x.wanted);
-      return t("gw.subConnected", wanted.filter((x) => x.up).length, s.tunnels.length);
-    }
-  }
-  return "";
-}
-
-function latencyClass(ms) {
-  return ms < 0 ? "down" : ms < 300 ? "live" : ms < 800 ? "amber" : "down";
-}
-function latencyText(ms) {
-  return ms < 0 ? t("nodes.timeout") : ms + " ms";
 }
 
 function connectErrorText(e) {
@@ -2973,8 +1877,11 @@ function needsService() {
 
 /* Master Switch Toggle Event */
 $("home-master-btn").addEventListener("click", async () => {
-  const currentPhase = state.session ? state.session.phase : "idle";
-  const isConnected = currentPhase === "connected";
+  if (mustSignIn(state)) {
+    showPane("gateway");
+    return;
+  }
+  const isConnected = canStop(state);
 
   if (!isConnected && needsService()) {
     $("tun-service-modal-veil").hidden = false;
@@ -3006,54 +1913,6 @@ $("home-master-btn").addEventListener("click", async () => {
       }
       render(state);
     }
-  }
-});
-
-/* The gateway's switch: on starts the engine too when it is stopped, which is
-   the one-click connect the gateway always had; off leaves the proxy running. */
-async function setGateway(on, input) {
-  if (on && state.session.phase !== "connected" && needsService()) {
-    input.checked = false;
-    $("tun-service-modal-veil").hidden = false;
-    return;
-  }
-  input.disabled = true;
-  try {
-    const res = await api("/api/gateway", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: on }),
-    });
-    render(await res.json());
-  } catch (e) {
-    input.checked = !on;
-    alert(connectErrorText(e));
-  } finally {
-    input.disabled = false;
-  }
-}
-$("home-gw-switch").addEventListener("change", (e) => setGateway(e.target.checked, e.target));
-$("gw-switch").addEventListener("change", (e) => setGateway(e.target.checked, e.target));
-
-/* Mode Switching Click Handlers */
-async function switchMode(mode) {
-  if (!mode || mode === state.mode) return;
-  try {
-    const res = await api("/api/mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    });
-    render(await res.json());
-  } catch (err) {
-    alert(err.message);
-  }
-}
-
-document.addEventListener("click", (e) => {
-  const modeCard = e.target.closest(".mode-card");
-  if (modeCard) {
-    switchMode(modeCard.dataset.mode);
   }
 });
 
@@ -3400,7 +2259,8 @@ function renderTunnels(tunnels) {
   const box = $("tunnels");
   box.textContent = "";
   if (!tunnels.length) {
-    box.appendChild(el("div", "empty-state", t("tunnels.empty")));
+    box.appendChild(el("div", "empty-state",
+      t(state.session.phase === "connected" ? "tunnels.empty" : "tunnels.notConnected")));
     return;
   }
   tunnels.forEach((tn) => {
@@ -3463,611 +2323,9 @@ function renderTunnels(tunnels) {
   });
 }
 
-/* --- Nodes & Subscriptions Rendering ---------------------------------- */
-let editingNodeId = null;
-let editingSubId = null;
-
-function nodesNote(cls, text) {
-  const note = $("nodes-note");
-  note.className = "note" + (cls ? " " + cls : "");
-  note.textContent = text || "";
-}
-
-function formatBytes(n) {
-  if (!n) return "0";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
-  return (n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + " " + units[i];
-}
-
-async function selectProxy(id) {
-  try {
-    const res = await api("/api/nodes/select", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    render(await res.json());
-  } catch (e) {
-    nodesNote("bad", e.message);
-  }
-}
-document.querySelectorAll(".pick-chip[data-pick]").forEach((b) =>
-  b.addEventListener("click", () => selectProxy(b.dataset.pick)));
-
-function renderNodes(s) {
-  const subsBox = $("subscriptions-list");
-  const nodesBox = $("nodes-list");
-  if (!subsBox || !nodesBox) return;
-
-  const subs = s.subscriptions || [];
-  const allNodes = s.all_nodes || [];
-  const sel = s.selected_node || "";
-
-  $("nodes-active-name").textContent = proxyLabel(s);
-  $("pick-auto").classList.toggle("active", !!allNodes.length && sel !== "direct" && !sel.startsWith("node-"));
-  $("pick-direct").classList.toggle("active", !allNodes.length || sel === "direct");
-
-  // 1. Subscriptions
-  subsBox.textContent = "";
-  if (!subs.length) {
-    subsBox.appendChild(el("div", "empty-state", t("nodes.emptySubs")));
-  }
-  subs.forEach((sub) => {
-    const card = el("div", "sub-card");
-    const head = el("div", "sub-head");
-    const nameWrap = el("div", "sub-name");
-    nameWrap.appendChild(el("span", null, sub.name + " "));
-    nameWrap.appendChild(el("span", "badge primary", t("nodes.nodeCount", sub.nodes ? sub.nodes.length : 0)));
-    if (sub.auto_update) nameWrap.appendChild(el("span", "badge", t("nodes.autoUpdate")));
-    head.appendChild(nameWrap);
-
-    const acts = el("div", null);
-    const updateBtn = el("button", "act", t("nodes.update"));
-    updateBtn.addEventListener("click", async () => {
-      updateBtn.disabled = true;
-      nodesNote("", t("nodes.updating"));
-      try {
-        const res = await api("/api/subscriptions/" + encodeURIComponent(sub.id) + "/update", { method: "POST" });
-        nodesNote("good", t("nodes.updated"));
-        render(await res.json());
-      } catch (e) {
-        nodesNote("bad", e.message);
-      } finally {
-        updateBtn.disabled = false;
-      }
-    });
-    const editBtn = el("button", "act quiet", t("nodes.edit"));
-    editBtn.addEventListener("click", () => openSubModal(sub));
-    const delBtn = el("button", "act quiet", t("nodes.delete"));
-    delBtn.addEventListener("click", async () => {
-      if (!confirm(t("nodes.delete") + ": " + sub.name + "?")) return;
-      delBtn.disabled = true;
-      try {
-        const res = await api("/api/subscriptions/" + encodeURIComponent(sub.id), { method: "DELETE" });
-        render(await res.json());
-      } catch (e) {
-        nodesNote("bad", e.message);
-      } finally {
-        delBtn.disabled = false;
-      }
-    });
-    acts.append(updateBtn, " ", editBtn, " ", delBtn);
-    head.appendChild(acts);
-    card.appendChild(head);
-    card.appendChild(el("div", "sub-url", sub.url));
-
-    const meta = el("div", "sub-meta");
-    meta.appendChild(el("span", null, sub.updated_at ? t("nodes.lastUpdated", new Date(sub.updated_at).toLocaleString()) : t("nodes.neverUpdated")));
-    card.appendChild(meta);
-
-    const u = sub.usage;
-    if (u) {
-      const used = (u.upload || 0) + (u.download || 0);
-      const wrap = el("div", "usage");
-      if (u.total) {
-        const bar = el("div", "usage-bar");
-        const pct = Math.min(100, Math.round(used / u.total * 100));
-        const fill = el("span", pct >= 100 ? "full" : pct >= 85 ? "warn" : "");
-        fill.style.width = pct + "%";
-        bar.appendChild(fill);
-        wrap.appendChild(bar);
-      }
-      const txt = el("div", "usage-text");
-      txt.appendChild(el("span", null, t("nodes.used", formatBytes(used), u.total ? formatBytes(u.total) : t("nodes.unlimited"))));
-      if (u.expire) txt.appendChild(el("span", null, t("nodes.expires", new Date(u.expire * 1000).toLocaleDateString())));
-      wrap.appendChild(txt);
-      card.appendChild(wrap);
-    }
-    subsBox.appendChild(card);
-  });
-
-  // 2. Source filter, kept across redraws.
-  const srcSel = $("nodes-source");
-  const keepSrc = srcSel.value;
-  const srcOpts = [["", t("nodes.allSources")], ["custom", t("nodes.customSource")]].concat(subs.map((x) => [x.id, x.name]));
-  if (srcSel.options.length !== srcOpts.length || [...srcSel.options].some((o, i) => o.value !== srcOpts[i][0] || o.textContent !== srcOpts[i][1])) {
-    srcSel.replaceChildren(...srcOpts.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
-    srcSel.value = srcOpts.some((o) => o[0] === keepSrc) ? keepSrc : "";
-  }
-
-  // 3. Nodes
-  const filter = $("nodes-filter").value.trim().toLowerCase();
-  const src = srcSel.value;
-  let shown = allNodes.filter((n) => {
-    if (src === "custom" && n.subscription_id) return false;
-    if (src && src !== "custom" && n.subscription_id !== src) return false;
-    if (filter && !(n.name + " " + n.server + " " + n.type).toLowerCase().includes(filter)) return false;
-    return true;
-  });
-  const sort = $("nodes-sort").value;
-  if (sort === "name") shown = shown.slice().sort((x, y) => x.name.localeCompare(y.name));
-  if (sort === "latency") {
-    const key = (n) => { const v = latencies[n.id]; return v === undefined ? 1e9 : v < 0 ? 1e8 : v; };
-    shown = shown.slice().sort((x, y) => key(x) - key(y));
-  }
-
-  nodesBox.textContent = "";
-  if (!shown.length) {
-    nodesBox.appendChild(el("div", "empty-state", t("nodes.emptyNodes")));
-    return;
-  }
-  const active = activeNode(s);
-  shown.forEach((n) => {
-    const picked = sel === "node-" + n.id;
-    const tile = el("div", "node-tile" + (picked || (active && active.id === n.id && !sel.startsWith("node-") && sel !== "direct") ? " active" : "") + (n.unsupported ? " unsupported" : ""));
-    tile.title = n.unsupported || n.name;
-
-    const head = el("div", "nt-head");
-    head.appendChild(el("span", "nt-name", n.name));
-    head.appendChild(el("span", "badge", (n.type || "trojan").toUpperCase()));
-    tile.appendChild(head);
-    tile.appendChild(el("div", "nt-addr", n.server + ":" + n.port));
-    if (n.unsupported) tile.appendChild(el("div", "nt-why", t("nodes.unsupported") + ": " + n.unsupported));
-
-    const foot = el("div", "nt-foot");
-    const lat = latencies[n.id];
-    if (lat !== undefined) foot.appendChild(el("span", "badge ping " + latencyClass(lat), latencyText(lat)));
-    if (picked) foot.appendChild(el("span", "badge live", t("nodes.active")));
-    foot.appendChild(el("span", "grow"));
-
-    const pingBtn = el("button", "act quiet", t("nodes.ping"));
-    pingBtn.addEventListener("click", async (ev) => {
-      ev.stopPropagation();
-      pingBtn.disabled = true;
-      pingBtn.textContent = "…";
-      await pingNodes(n.id);
-      pingBtn.disabled = false;
-      pingBtn.textContent = t("nodes.ping");
-    });
-    foot.appendChild(pingBtn);
-
-    if (!n.subscription_id) {
-      const editBtn = el("button", "act quiet", t("nodes.edit"));
-      editBtn.addEventListener("click", (ev) => { ev.stopPropagation(); openNodeModal(n); });
-      const delBtn = el("button", "act quiet", t("nodes.delete"));
-      delBtn.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        if (!confirm(t("nodes.delete") + ": " + n.name + "?")) return;
-        try {
-          const res = await api("/api/nodes/" + encodeURIComponent(n.id), { method: "DELETE" });
-          render(await res.json());
-        } catch (e) {
-          nodesNote("bad", e.message);
-        }
-      });
-      foot.append(editBtn, delBtn);
-    }
-    tile.appendChild(foot);
-    if (!n.unsupported) tile.addEventListener("click", () => selectProxy(n.id));
-    nodesBox.appendChild(tile);
-  });
-}
-["nodes-filter", "nodes-source", "nodes-sort"].forEach((id) =>
-  $(id).addEventListener(id === "nodes-filter" ? "input" : "change", () => renderNodes(state)));
-
-async function pingNodes(id) {
-  try {
-    const res = await api("/api/nodes/ping", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(id ? { id } : {}),
-    });
-    const data = await res.json();
-    if (data.latencies) {
-      Object.assign(latencies, data.latencies);
-      renderNodes(state);
-      renderHome(state);
-    }
-    return true;
-  } catch (e) {
-    nodesNote("bad", e.message);
-    return false;
-  }
-}
-
-$("ping-all-btn").addEventListener("click", async () => {
-  const btn = $("ping-all-btn");
-  btn.disabled = true;
-  nodesNote("", t("nodes.testing"));
-  if (await pingNodes("")) nodesNote("", "");
-  btn.disabled = false;
-});
-
-$("update-all-subs-btn").addEventListener("click", async () => {
-  const subs = state.subscriptions || [];
-  if (!subs.length) return;
-  const btn = $("update-all-subs-btn");
-  btn.disabled = true;
-  nodesNote("", t("nodes.updating"));
-  try {
-    let latest = state;
-    for (const sub of subs) {
-      const res = await api("/api/subscriptions/" + encodeURIComponent(sub.id) + "/update", { method: "POST" });
-      latest = await res.json();
-    }
-    nodesNote("good", t("nodes.updated"));
-    render(latest);
-  } catch (e) {
-    nodesNote("bad", e.message);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-/* The node form shows only the fields the chosen protocol has. Each field
-   names the protocols (and the transport, and "tls" for optional TLS) it
-   belongs to. */
-const TLS_OPTIONAL = ["vmess", "vless", "http"];
-const NODE_FIELDS = {
-  name: "node-name-input", server: "node-server-input", uuid: "node-uuid-input",
-  username: "node-user-input", password: "node-pass-input", sni: "node-sni-input",
-  path: "node-path-input", host: "node-host-input", service_name: "node-service-input",
-  plugin: "node-plugin-input", plugin_opts: "node-plugin-opts-input",
-  obfs_password: "node-obfs-pass-input", reality_public_key: "node-pbk-input", reality_short_id: "node-sid-input",
-};
-const NODE_SELECTS = {
-  flow: "node-flow-input", transport: "node-transport-input", obfs: "node-obfs-input",
-  congestion_control: "node-cc-input", udp_relay_mode: "node-udp-relay-input", fingerprint: "node-fp-input",
-};
-const NODE_NUMBERS = { port: "node-port-input", alter_id: "node-alterid-input", up_mbps: "node-up-input", down_mbps: "node-down-input" };
-
-function syncNodeForm() {
-  const type = $("node-type-input").value;
-  const tokens = new Set([type]);
-  const transport = $("node-transport-input").value;
-  if (["trojan", "vmess", "vless"].includes(type) && transport) tokens.add(transport === "httpupgrade" ? "httpupgrade" : transport);
-  if (TLS_OPTIONAL.includes(type) && $("node-tls-input").checked) tokens.add("tls");
-  document.querySelectorAll("#node-form [data-types]").forEach((f) => {
-    const types = f.dataset.types.split(" ").filter(Boolean);
-    f.hidden = types.length > 0 && !types.some((x) => tokens.has(x));
-  });
-}
-["node-type-input", "node-transport-input", "node-tls-input"].forEach((id) =>
-  $(id).addEventListener("change", syncNodeForm));
-
-function fillNodeForm(n) {
-  $("node-type-input").value = n.type || "vless";
-  Object.entries(NODE_FIELDS).forEach(([k, id]) => { $(id).value = n[k] || ""; });
-  Object.entries(NODE_SELECTS).forEach(([k, id]) => { $(id).value = n[k] || ""; });
-  Object.entries(NODE_NUMBERS).forEach(([k, id]) => { $(id).value = n[k] || ""; });
-  if (!n.port) $("node-port-input").value = "443";
-  $("node-method-input").value = (n.type === "shadowsocks" && n.method) || "2022-blake3-aes-128-gcm";
-  $("node-security-input").value = (n.type === "vmess" && n.method) || "";
-  $("node-tls-input").checked = !!n.tls;
-  $("node-insecure-input").checked = !!n.allow_insecure;
-  $("node-alpn-input").value = (n.alpn || []).join(",");
-  syncNodeForm();
-}
-
-function readNodeForm() {
-  const n = { type: $("node-type-input").value };
-  Object.entries(NODE_FIELDS).forEach(([k, id]) => { const v = $(id).value.trim(); if (v && !$(id).closest("[data-types]").hidden) n[k] = v; });
-  Object.entries(NODE_SELECTS).forEach(([k, id]) => { const v = $(id).value; if (v && !$(id).closest("[data-types]")?.hidden) n[k] = v; });
-  Object.entries(NODE_NUMBERS).forEach(([k, id]) => { const v = parseInt($(id).value, 10); if (v) n[k] = v; });
-  n.name = $("node-name-input").value.trim();
-  n.server = $("node-server-input").value.trim();
-  if (n.type === "shadowsocks") n.method = $("node-method-input").value;
-  if (n.type === "vmess" && $("node-security-input").value) n.method = $("node-security-input").value;
-  if (TLS_OPTIONAL.includes(n.type) || n.type === "socks") n.tls = $("node-tls-input").checked;
-  n.allow_insecure = $("node-insecure-input").checked;
-  const alpn = $("node-alpn-input").value.split(",").map((x) => x.trim()).filter(Boolean);
-  if (alpn.length) n.alpn = alpn;
-  if (n.reality_public_key) n.tls = true;
-  return n;
-}
-
-function openNodeModal(node) {
-  editingNodeId = node ? node.id : null;
-  $("node-modal-title").textContent = node ? t("nodes.modalEditNode") : t("nodes.modalAddNode");
-  $("node-link-section").hidden = !!node;
-  $("node-url-input").value = "";
-  fillNodeForm(node || { type: "vless", port: 443 });
-  $("node-modal-err").textContent = "";
-  $("node-modal-veil").hidden = false;
-  (node ? $("node-name-input") : $("node-url-input")).focus();
-}
-
-$("add-node-btn").addEventListener("click", () => openNodeModal(null));
-$("node-modal-cancel").addEventListener("click", () => { $("node-modal-veil").hidden = true; });
-
-$("node-modal-save").addEventListener("click", async () => {
-  const btn = $("node-modal-save");
-  const errBox = $("node-modal-err");
-  errBox.textContent = "";
-  btn.disabled = true;
-  const links = $("node-url-input").value.trim();
-  try {
-    let res;
-    if (editingNodeId) {
-      res = await api("/api/nodes/" + encodeURIComponent(editingNodeId), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(readNodeForm()),
-      });
-    } else {
-      res = await api("/api/nodes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(links ? { url: links } : { node: readNodeForm() }),
-      });
-    }
-    const before = (state.all_nodes || []).length;
-    $("node-modal-veil").hidden = true;
-    const next = await res.json();
-    render(next);
-    if (!editingNodeId) nodesNote("good", t("nodes.added", next.all_nodes.length - before));
-  } catch (e) {
-    errBox.textContent = e.message;
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-function openSubModal(sub) {
-  editingSubId = sub ? sub.id : null;
-  $("sub-modal-title").textContent = sub ? t("nodes.modalEditSub") : t("nodes.modalAddSub");
-  $("sub-url-input").value = sub ? sub.url : "";
-  $("sub-name-input").value = sub ? sub.name : "";
-  $("sub-auto-input").checked = sub ? !!sub.auto_update : true;
-  $("sub-hours-input").value = sub && sub.update_hours ? sub.update_hours : "";
-  $("sub-modal-err").textContent = "";
-  $("sub-modal-veil").hidden = false;
-  $("sub-url-input").focus();
-}
-$("add-sub-btn").addEventListener("click", () => openSubModal(null));
-$("sub-modal-cancel").addEventListener("click", () => { $("sub-modal-veil").hidden = true; });
-
-$("sub-modal-save").addEventListener("click", async () => {
-  const btn = $("sub-modal-save");
-  const errBox = $("sub-modal-err");
-  errBox.textContent = "";
-  const body = {
-    name: $("sub-name-input").value.trim(),
-    url: $("sub-url-input").value.trim(),
-    auto_update: $("sub-auto-input").checked,
-    update_hours: parseInt($("sub-hours-input").value, 10) || 0,
-  };
-  if (!body.url) {
-    errBox.textContent = t("nodes.subURL");
-    return;
-  }
-  btn.disabled = true;
-  if (!editingSubId) nodesNote("", t("nodes.updating"));
-  try {
-    const res = await api(editingSubId ? "/api/subscriptions/" + encodeURIComponent(editingSubId) : "/api/subscriptions", {
-      method: editingSubId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    $("sub-modal-veil").hidden = true;
-    nodesNote("", "");
-    render(await res.json());
-  } catch (e) {
-    errBox.textContent = e.message;
-    nodesNote("", "");
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-/* --- Proxy (ordinary client) Rules ------------------------------------- */
-const PROXY_KINDS = ["domain_suffix", "domain", "domain_keyword", "geosite", "ip_cidr", "geoip", "process_name", "port"];
-
-// The common set: the local network and China direct, everything abroad
-// through the proxy. What matches none of them goes direct by default.
-const PRESET_RULES = [
-  { ip_cidr: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10"], outbound: "direct" },
-  { geosite: ["cn"], outbound: "direct" },
-  { geosite: ["geolocation-!cn"], outbound: "proxy" },
-  { geoip: ["cn"], outbound: "direct" },
-];
-
-function cleanProxyRule(r) {
-  const out = { outbound: r.outbound || "proxy", disabled: !!r.disabled };
-  PROXY_KINDS.forEach((k) => { if (r[k] && r[k].length) out[k] = r[k]; });
-  return out;
-}
-
-function markProxyDirty() {
-  if (pdraft === null) pdraft = JSON.parse(JSON.stringify(state.proxy_rules || []));
-  $("prules-note").className = "note";
-  $("prules-note").textContent = t("rules.dirty");
-}
-
-function proxyTargets() {
-  const targets = [["proxy", t("t.proxy")], ["auto", t("t.auto")], ["direct", t("t.direct")], ["block", t("t.block")]];
-  (state.all_nodes || []).forEach((n) => targets.push(["node-" + n.id, t("t.nodePrefix") + n.name]));
-  return targets;
-}
-
-function renderProxyRules(rules) {
-  const box = $("prules");
-  box.textContent = "";
-
-  const banner = $("prules-mode-banner");
-  banner.hidden = state.mode === "rule";
-  banner.textContent = state.mode === "global" ? t("prules.modeGlobal") : t("prules.modeDirect");
-  const missing = Object.keys(state.rule_set_errors || {});
-  $("prules-sets-banner").hidden = !missing.length;
-  $("prules-sets-banner").textContent = t("prules.setsMissing", missing.join(", "));
-
-  if (!rules.length) {
-    box.appendChild(el("div", "empty-state", t("prules.empty")));
-    return;
-  }
-  const targets = proxyTargets();
-  rules.forEach((rule, ri) => {
-    const card = el("div", "prule" + (rule.disabled ? " disabled" : ""));
-    card.appendChild(el("span", "prule-idx", String(ri + 1)));
-
-    const body = el("div", null);
-    let kinds = PROXY_KINDS.filter((k) => rule[k] && rule[k].length);
-    if (!kinds.length) kinds = [Object.keys(rule).find((k) => PROXY_KINDS.includes(k)) || "domain_suffix"];
-    kinds.forEach((kind) => {
-      const line = el("div", "matcher-row");
-      const sel = el("select");
-      PROXY_KINDS.forEach((k) => {
-        const o = el("option", null, t("m." + k));
-        o.value = k;
-        if (k === kind) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.addEventListener("change", () => {
-        markProxyDirty();
-        const values = pdraft[ri][kind] || [];
-        delete pdraft[ri][kind];
-        pdraft[ri][sel.value] = sel.value === "port" ? values.map(Number).filter((n) => !isNaN(n)) : values;
-        renderProxyRules(pdraft);
-      });
-      const input = el("input");
-      input.type = "text";
-      input.placeholder = t("ph." + (["ip_cidr", "port", "geosite", "geoip", "process_name"].includes(kind) ? kind : "domain"));
-      input.value = (rule[kind] || []).join(", ");
-      input.addEventListener("input", () => {
-        markProxyDirty();
-        const parts = input.value.split(",").map((v) => v.trim()).filter(Boolean);
-        pdraft[ri][kind] = kind === "port" ? parts.map(Number).filter((n) => !isNaN(n)) : parts;
-      });
-      const drop = el("button", "act quiet", "✕");
-      drop.title = t("rules.dropMatcher");
-      drop.disabled = kinds.length === 1;
-      drop.addEventListener("click", () => {
-        markProxyDirty();
-        delete pdraft[ri][kind];
-        renderProxyRules(pdraft);
-      });
-      line.append(sel, input, drop);
-      body.appendChild(line);
-    });
-    const more = el("button", "act quiet", t("rules.matcher"));
-    more.style.fontSize = "11px";
-    more.addEventListener("click", () => {
-      markProxyDirty();
-      const unused = PROXY_KINDS.find((k) => !(k in pdraft[ri]));
-      if (unused) { pdraft[ri][unused] = []; renderProxyRules(pdraft); }
-    });
-    body.appendChild(more);
-    card.appendChild(body);
-
-    const side = el("div", "prule-side");
-    const target = el("select");
-    const opts = targets.slice();
-    if (rule.outbound && !opts.some((o) => o[0] === rule.outbound)) opts.push([rule.outbound, rule.outbound]);
-    opts.forEach(([v, label]) => {
-      const o = el("option", null, label);
-      o.value = v;
-      if (v === (rule.outbound || "proxy")) o.selected = true;
-      target.appendChild(o);
-    });
-    target.addEventListener("change", () => { markProxyDirty(); pdraft[ri].outbound = target.value; });
-    side.appendChild(target);
-
-    const acts = el("div", "prule-acts");
-    const mk = (label, fn, disabled) => {
-      const b = el("button", "act quiet", label);
-      b.disabled = !!disabled;
-      b.addEventListener("click", () => { markProxyDirty(); fn(); renderProxyRules(pdraft); });
-      acts.appendChild(b);
-    };
-    mk("↑", () => { [pdraft[ri - 1], pdraft[ri]] = [pdraft[ri], pdraft[ri - 1]]; }, ri === 0);
-    mk("↓", () => { [pdraft[ri + 1], pdraft[ri]] = [pdraft[ri], pdraft[ri + 1]]; }, ri === rules.length - 1);
-    mk(rule.disabled ? t("rules.enable") : t("rules.disable"), () => { pdraft[ri].disabled = !pdraft[ri].disabled; });
-    mk(t("rules.delete"), () => { pdraft.splice(ri, 1); });
-    side.appendChild(acts);
-    card.appendChild(side);
-    box.appendChild(card);
-  });
-}
-
-$("prules-add").addEventListener("click", () => {
-  markProxyDirty();
-  pdraft.push({ domain_suffix: [], outbound: "proxy" });
-  renderProxyRules(pdraft);
-});
-$("prules-preset").addEventListener("click", () => {
-  const current = pdraft || state.proxy_rules || [];
-  if (current.length && !confirm(t("prules.presetConfirm"))) return;
-  markProxyDirty();
-  pdraft = JSON.parse(JSON.stringify(PRESET_RULES));
-  renderProxyRules(pdraft);
-});
-$("prules-revert").addEventListener("click", () => {
-  pdraft = null;
-  renderedProxyRules = null;
-  $("prules-note").textContent = "";
-  renderProxyRules(state.proxy_rules);
-});
-$("prules-apply").addEventListener("click", async () => {
-  const rules = (pdraft || state.proxy_rules).map(cleanProxyRule);
-  const note = $("prules-note");
-  note.className = "note";
-  note.textContent = t("rules.applying");
-  $("prules-apply").disabled = true;
-  try {
-    const res = await api("/api/proxy-rules", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rules),
-    });
-    pdraft = null;
-    renderedProxyRules = null;
-    note.className = "note good";
-    note.textContent = t("rules.saved");
-    render(await res.json());
-  } catch (e) {
-    note.className = "note bad";
-    note.textContent = e.message;
-  } finally {
-    $("prules-apply").disabled = false;
-  }
-});
-
 /* --- Enterprise Gateway Pane ------------------------------------------- */
 function renderGateway(s) {
   const gw = gatewayOf(s);
-  $("gw-badge").textContent = t("gw." + gatewayPhase(gw));
-  $("gw-badge").className = "badge " + gatewayBadgeClass(gatewayPhase(gw));
-  $("gw-sub").textContent = gatewaySub(s);
-  $("gw-switch").checked = !!gw.enabled;
-  $("gw-switch").closest("label").hidden = !gw.configured;
-
-  const facts = $("gw-facts");
-  facts.textContent = "";
-  const fact = (label, val, into = facts) => {
-    if (!val && val !== 0) return;
-    const span = el("span", null, label + ": ");
-    span.appendChild(el("b", null, String(val)));
-    into.appendChild(span);
-  };
-  if (gw.configured) {
-    fact(t("gw.server"), s.session.server_name ? s.session.server + " (" + s.session.server_name + ")" : s.session.server);
-    const wanted = s.tunnels.filter((x) => x.wanted);
-    if (gw.phase === "connected") fact(t("gw.tunnelsUp"), wanted.filter((x) => x.up).length + " / " + s.tunnels.length);
-  }
-  facts.hidden = !facts.children.length;
-  $("gw-settings-card").hidden = !gw.configured;
   // Importing is the first thing to do without a bundle, and tucked away
   // once there is one.
   if (!gw.configured) $("gw-import").open = true;
@@ -4075,9 +2333,15 @@ function renderGateway(s) {
   // Where to sign in while nobody is, and otherwise who is and where.
   const account = $("gw-account-facts");
   account.textContent = "";
+  const fact = (label, val) => {
+    if (!val) return;
+    const span = el("span", null, label + ": ");
+    span.appendChild(el("b", null, val));
+    account.appendChild(span);
+  };
   if (gw.signed_in) {
-    fact(t("gw.address"), gw.api_url, account);
-    fact(t("gw.user"), gw.username || t("gw.signedIn"), account);
+    fact(t("gw.address"), gw.api_url);
+    fact(t("gw.user"), gw.username || t("gw.signedIn"));
   } else {
     passOpen = false;
   }
@@ -4160,44 +2424,8 @@ for (const [id, button] of [["gw-address", "gw-signin"], ["gw-username", "gw-sig
   $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) $(button).click(); });
 }
 
-function fillGatewaySettings() {
-  const c = state.client || {};
-  $("set-onfail").value = c.on_failure || "direct";
-  $("set-autoroutes").checked = !!c.auto_routes;
-  $("set-autodomains").checked = !!c.auto_domains;
-  const opts = $("set-onfail").options;
-  opts[0].textContent = t("t.direct");
-  opts[1].textContent = t("t.block");
-}
-
-$("gw-settings-save").addEventListener("click", async () => {
-  const note = $("gw-settings-note");
-  note.className = "note";
-  note.textContent = "…";
-  $("gw-settings-save").disabled = true;
-  try {
-    const res = await api("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        on_failure: $("set-onfail").value,
-        auto_routes: $("set-autoroutes").checked,
-        auto_domains: $("set-autodomains").checked,
-      }),
-    });
-    note.className = "note good";
-    note.textContent = t("gw.saved");
-    render(await res.json());
-  } catch (e) {
-    note.className = "note bad";
-    note.textContent = e.message;
-  } finally {
-    $("gw-settings-save").disabled = false;
-  }
-});
-
 /* --- Rules Rendering --------------------------------------------------- */
-const MATCHER_KINDS = ["domain_suffix", "domain", "domain_keyword", "ip_cidr", "port"];
+const MATCHER_KINDS = ["domain_suffix", "domain", "domain_keyword", "ip_cidr", "port", "process_name"];
 
 function markDirty() {
   if (draft === null) draft = JSON.parse(JSON.stringify(state.rules || []));
@@ -4300,6 +2528,7 @@ function renderRules(rules) {
         input.type = "text";
         input.placeholder = kind === "ip_cidr" ? t("ph.ip_cidr")
                           : kind === "port" ? t("ph.port")
+                          : kind === "process_name" ? "chrome.exe, Telegram"
                           : t("ph.domain");
         input.value = (rule[kind] || []).join(", ");
         input.addEventListener("input", () => {
@@ -4328,8 +2557,7 @@ function renderRules(rules) {
         if (unused) { draft[ri][unused] = []; renderRules(draft); }
       });
 
-      // Gateway rules send to the gateway's tunnels, or direct, or nowhere.
-      // Proxy nodes are the routing rules' business, matched after these.
+      // Rules send to the gateway's tunnels, or direct, or nowhere.
       const target = el("select");
       const targets = ["direct", "block"];
       targets.push(...state.tunnels.map((t) => t.name));
@@ -4460,260 +2688,7 @@ $("log-reconnect").addEventListener("click", async () => {
   }
 });
 
-/* --- Request Viewer ---------------------------------------------------- */
-// The list changes with every connection, so it has its own endpoint and is
-// polled only while the pane is open. Folding it into the state stream would
-// hand every open page a few hundred entries a second.
-let reqState = { enabled: false, limit: 0, entries: [] };
-let reqRows = new Map();
-let reqRenderedKey = "";
-let reqError = "";
-let reqToggling = false;
-// Until when a confirmation such as "cleared" stays on screen. The list is
-// polled once a second, and a note the poll immediately rewrites is a note
-// nobody reads.
-let reqNoteUntil = 0;
-
-function reqNote(cls, text, holdMs) {
-  const note = $("req-note");
-  note.className = "note" + (cls ? " " + cls : "");
-  note.textContent = text || "";
-  if (holdMs) reqNoteUntil = Date.now() + holdMs;
-}
-
-async function loadRequestLog() {
-  if (reqToggling) return;
-  try {
-    const res = await api("/api/request-log");
-    reqState = await res.json();
-    reqState.entries = reqState.entries || [];
-    reqError = "";
-    renderRequests(false);
-  } catch (e) {
-    reqError = e.message;
-    updateRequestChrome();
-  }
-}
-
-// outboundBadge describes an outbound the way the page shows it: a tunnel's
-// selector by the tunnel's name, a node by the name it was given.
-function outboundBadge(tag) {
-  if (!tag) return { cls: "badge", text: "—" };
-  if (tag === "direct") return { cls: "badge", text: t("req.outDirect") };
-  if (tag === "block") return { cls: "badge down", text: t("req.outBlock") };
-  if (tag === "proxy") return { cls: "badge primary", text: t("req.outProxy") };
-  if (tag === "auto") return { cls: "badge primary", text: t("req.outAuto") };
-  if (tag.startsWith("route-")) return { cls: "badge primary", text: t("req.outTunnel", tag.slice(6)) };
-  if (tag.startsWith("tunnel-")) return { cls: "badge primary", text: t("req.outTunnel", tag.slice(7)) };
-  if (tag.startsWith("node-")) {
-    const n = nodeByTag(tag);
-    return { cls: "badge primary", text: t("req.outNode", n ? n.name : tag.slice(5)) };
-  }
-  return { cls: "badge", text: tag };
-}
-
-// requestChain is what the chosen outbound resolved to: the tunnel behind a
-// selector, or the node behind the proxy group. It is left out when it says
-// the same thing as the badge above it.
-function requestChain(e) {
-  const labels = [];
-  for (const tag of e.chain || []) {
-    const label = outboundBadge(tag).text;
-    if (labels[labels.length - 1] !== label) labels.push(label);
-  }
-  if (labels.length < 2) return "";
-  return labels.join(" → ");
-}
-
-function requestStatus(e) {
-  if (e.blocked) return { cls: "badge down", text: t("req.blocked"), title: e.error || "" };
-  if (e.error) return { cls: "badge down", text: t("req.failed"), title: e.error };
-  if (!e.closed) return { cls: "badge live", text: t("req.active"), title: "" };
-  return { cls: "badge", text: t("req.done"), title: "" };
-}
-
-function requestKind(e) {
-  const bits = [];
-  if (e.network) bits.push(e.network.toUpperCase());
-  if (e.protocol) bits.push(e.protocol.toUpperCase());
-  if (e.destination && e.destination !== e.target) bits.push(e.destination);
-  return bits.join(" · ");
-}
-
-function requestTitle(e) {
-  const lines = [e.target || ""];
-  if (e.inbound) lines.push(t("req.tipInbound") + ": " + e.inbound);
-  if (e.source) lines.push(t("req.tipSource") + ": " + e.source);
-  if (e.destination && e.destination !== e.target) lines.push(t("req.tipAddress") + ": " + e.destination);
-  lines.push(t("req.tipRule") + ": " + (e.rule || t("req.final")));
-  if ((e.chain || []).length) lines.push(t("req.tipChain") + ": " + e.chain.join(" → "));
-  if (e.error) lines.push(t("req.tipError") + ": " + e.error);
-  return lines.join("\n");
-}
-
-function formatMillis(ms) {
-  if (ms < 1000) return Math.round(ms) + " ms";
-  if (ms < 60000) return (ms / 1000).toFixed(1) + " s";
-  const m = Math.floor(ms / 60000);
-  const s = Math.round((ms % 60000) / 1000);
-  return m + "m " + (s < 10 ? "0" : "") + s + "s";
-}
-
-function buildRequestRow() {
-  const row = el("div", "req-row");
-  const time = el("span", "req-time");
-  const target = el("div");
-  const host = el("span", "req-host");
-  const kind = el("span", "req-kind");
-  target.appendChild(host);
-  target.appendChild(kind);
-  const rule = el("span", "req-rule-cell");
-  const out = el("div", "req-out");
-  const ob = el("span", "badge");
-  const chain = el("span", "req-chain");
-  out.appendChild(ob);
-  out.appendChild(chain);
-  const traffic = el("span", "req-traffic");
-  const up = el("span", "up");
-  const down = el("span", "down");
-  traffic.appendChild(up);
-  traffic.appendChild(down);
-  const dur = el("span", "req-dur");
-  const status = el("span", "badge");
-  row.append(time, target, rule, out, traffic, dur, status);
-  row._cells = { time, host, kind, rule, ob, chain, up, down, dur, status };
-  return row;
-}
-
-function updateRequestRow(row, e) {
-  const c = row._cells;
-  // The timestamp is RFC 3339 from the client, which is on this machine: the
-  // wall clock is already in it. Slicing keeps the same result in every web
-  // view, some of which refuse a fraction longer than milliseconds.
-  c.time.textContent = typeof e.time === "string" && e.time.length >= 19 ? e.time.slice(11, 19) : "";
-  c.host.textContent = e.target || "—";
-  c.kind.textContent = requestKind(e);
-  c.rule.textContent = e.rule || t("req.final");
-  c.rule.className = "req-rule-cell" + (e.rule ? "" : " none");
-  c.rule.title = e.rule || t("req.final");
-  const badge = outboundBadge(e.outbound);
-  c.ob.className = badge.cls;
-  c.ob.textContent = badge.text;
-  c.chain.textContent = requestChain(e);
-  c.chain.title = (e.chain || []).join(" → ");
-  c.up.textContent = "↑ " + formatBytes(e.upload || 0);
-  c.down.textContent = "↓ " + formatBytes(e.download || 0);
-  c.dur.textContent = formatMillis(e.duration_ms || 0);
-  const status = requestStatus(e);
-  c.status.className = status.cls;
-  c.status.textContent = status.text;
-  c.status.title = status.title || "";
-  row.title = requestTitle(e);
-}
-
-function requestMatches(e, needle) {
-  if (!needle) return true;
-  const hay = [
-    e.target, e.rule, e.outbound, e.network, e.protocol, e.source, e.destination,
-    outboundBadge(e.outbound).text, requestStatus(e).text,
-  ].concat(e.chain || []);
-  return hay.filter(Boolean).join(" ").toLowerCase().includes(needle);
-}
-
-function renderRequests(force) {
-  const list = $("req-list");
-  if (!list) return;
-  const needle = ($("req-filter").value || "").trim().toLowerCase();
-  const all = reqState.entries || [];
-  const shown = all.filter((e) => requestMatches(e, needle));
-  const key = lang + "\u0000" + String(!!reqState.enabled) + "\u0000" + needle + "\u0000" +
-    shown.map((e) => e.id).join(",");
-  if (!force && key === reqRenderedKey) {
-    // The same rows in the same order: only their numbers move.
-    for (const e of shown) {
-      const row = reqRows.get(e.id);
-      if (row) updateRequestRow(row, e);
-    }
-  } else {
-    reqRenderedKey = key;
-    reqRows = new Map();
-    list.textContent = "";
-    if (!shown.length) {
-      const msg = !reqState.enabled ? t("req.emptyOff")
-        : all.length ? t("req.emptyFilter") : t("req.empty");
-      list.appendChild(el("div", "empty-state req-empty", msg));
-    } else {
-      for (const e of shown) {
-        const row = buildRequestRow();
-        updateRequestRow(row, e);
-        reqRows.set(e.id, row);
-        list.appendChild(row);
-      }
-    }
-  }
-  updateRequestChrome(shown.length);
-}
-
-function updateRequestChrome(shown) {
-  const total = (reqState.entries || []).length;
-  const toggle = $("req-enabled");
-  if (!reqToggling) toggle.checked = !!reqState.enabled;
-  $("req-enabled-text").textContent = reqState.enabled ? t("req.recording") : t("req.paused");
-  $("c-requests").textContent = total || "";
-  const needle = ($("req-filter").value || "").trim();
-  if (reqError) {
-    reqNote("bad", reqError);
-  } else if (Date.now() < reqNoteUntil) {
-    // Something the person just did is still being confirmed.
-  } else if (needle) {
-    reqNote("", t("req.filtered", shown === undefined ? total : shown, total));
-  } else if (total) {
-    reqNote("", t("req.count", total, reqState.limit || 0));
-  } else {
-    reqNote("", "");
-  }
-}
-
-$("req-enabled").addEventListener("change", async () => {
-  const want = $("req-enabled").checked;
-  reqToggling = true;
-  $("req-enabled").disabled = true;
-  try {
-    const res = await api("/api/request-log", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: want }),
-    });
-    reqState = await res.json();
-    reqState.entries = reqState.entries || [];
-    reqError = "";
-  } catch (e) {
-    $("req-enabled").checked = !want;
-    reqError = e.message;
-  } finally {
-    reqToggling = false;
-    $("req-enabled").disabled = false;
-    renderRequests(true);
-  }
-});
-
-$("req-clear").addEventListener("click", async () => {
-  try {
-    const res = await api("/api/request-log", { method: "DELETE" });
-    reqState = await res.json();
-    reqState.entries = reqState.entries || [];
-    reqError = "";
-  } catch (e) {
-    reqError = e.message;
-  }
-  renderRequests(true);
-  // Says the button did something. Held long enough to be read rather than
-  // being replaced by the next poll.
-  if (!reqError) reqNote("good", t("req.cleared"), 2000);
-});
-
-$("req-filter").addEventListener("input", () => renderRequests(true));
-
+/* --- Generated Configuration ------------------------------------------- */
 async function loadGeneratedConfig() {
   const out = $("genconfig");
   out.textContent = t("loading");
@@ -4733,7 +2708,11 @@ function fillSettings() {
   });
   $("set-proxy-listen").value = c.proxy_listen || "";
   $("set-dns").value = c.dns_default || "";
-  $("set-dns-remote").value = c.dns_remote || "";
+  $("set-onfail").value = c.on_failure || "direct";
+  $("set-onfail").options[0].textContent = t("t.direct");
+  $("set-onfail").options[1].textContent = t("t.block");
+  $("set-autoroutes").checked = !!c.auto_routes;
+  $("set-autodomains").checked = !!c.auto_domains;
   $("set-tun-stack-default").textContent = t("settings.tunStackDefault", c.tun_stack_default || "system");
   // A build without gvisor cannot run gvisor or mixed; offering them would
   // only lead to a save that is refused.
@@ -4786,7 +2765,9 @@ $("settings-save").addEventListener("click", async () => {
     },
     proxy: { enabled: !tun, listen: $("set-proxy-listen").value.trim() || "127.0.0.1:1080" },
     dns_default: $("set-dns").value.trim() || "local",
-    dns_remote: $("set-dns-remote").value.trim(),
+    on_failure: $("set-onfail").value,
+    auto_routes: $("set-autoroutes").checked,
+    auto_domains: $("set-autodomains").checked,
   };
   note.className = "note";
   note.textContent = "…";
@@ -5064,12 +3045,6 @@ async function waitForRemoval(limitMs) {
 }
 
 applyLanguage();
-
-// The request viewer refreshes itself while it is on screen. Polling only the
-// open pane keeps the rest of the interface from carrying the whole list.
-setInterval(() => {
-  if (TOKEN && currentPane() === "requests") loadRequestLog();
-}, 1000);
 
 if (!TOKEN) {
   document.body.textContent = t("notoken");

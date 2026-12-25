@@ -6,40 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-
-	box "github.com/sagernet/sing-box"
-	"github.com/sagernet/sing-box/adapter"
-	"github.com/sagernet/sing-box/adapter/certificate"
-	"github.com/sagernet/sing-box/adapter/endpoint"
-	"github.com/sagernet/sing-box/adapter/inbound"
-	"github.com/sagernet/sing-box/adapter/outbound"
-	"github.com/sagernet/sing-box/adapter/service"
-	"github.com/sagernet/sing-box/dns"
-	"github.com/sagernet/sing-box/dns/transport"
-	"github.com/sagernet/sing-box/dns/transport/local"
-	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing-box/protocol/anytls"
-	"github.com/sagernet/sing-box/protocol/block"
-	"github.com/sagernet/sing-box/protocol/direct"
-	"github.com/sagernet/sing-box/protocol/group"
-	"github.com/sagernet/sing-box/protocol/http"
-	"github.com/sagernet/sing-box/protocol/mixed"
-	"github.com/sagernet/sing-box/protocol/shadowsocks"
-	"github.com/sagernet/sing-box/protocol/socks"
-	"github.com/sagernet/sing-box/protocol/trojan"
-	"github.com/sagernet/sing-box/protocol/tun"
-	"github.com/sagernet/sing-box/protocol/vless"
-	"github.com/sagernet/sing-box/protocol/vmess"
-	singjson "github.com/sagernet/sing/common/json"
-	M "github.com/sagernet/sing/common/metadata"
-	N "github.com/sagernet/sing/common/network"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 )
@@ -48,32 +20,40 @@ import (
 // server.
 const pollInterval = 5 * time.Second
 
-// Client runs the routing engine. The enterprise gateway is a part of it that
-// can be attached and detached while it runs: attached, the engine carries
-// the gateway's tunnels and rules and is kept in step with the server;
-// detached, it is an ordinary proxy client.
+// Engine is a routing engine built from one configuration.
+type Engine = interface {
+	Start() error
+	// Select points the selector called tag at one of its outbounds without
+	// disturbing anything else.
+	Select(tag, outbound string) error
+	Close() error
+}
+
+// BuildEngine makes an engine of a generated configuration without starting
+// it. engine.Build is the one there is; it is handed in so that only a
+// program that runs a client links it.
+type BuildEngine func(ctx context.Context, raw []byte) (Engine, error)
+
+// Client is one connection to an enterprise gateway: the routing engine
+// carrying the gateway's tunnels and rules, kept in step with its server.
 type Client struct {
 	runCtx context.Context
+	build  BuildEngine
 	log    *slog.Logger
 
-	// reloadMu lets one engine be built at a time. Three things rebuild it --
-	// a person changing a setting, the server changing its tunnels, a rule set
-	// arriving -- and two rebuilds interleaved would each close the engine the
-	// other had just started.
+	// reloadMu lets one engine be built at a time. Two things rebuild it -- a
+	// person changing a setting and the server changing its tunnels -- and two
+	// rebuilds interleaved would each close the engine the other had just
+	// started. closed is set once there is to be no engine again: one rebuilt
+	// behind Close would hold the machine's routes with nobody left to stop it.
 	reloadMu sync.Mutex
+	closed   bool
 
 	instanceMu sync.Mutex
-	instance   *box.Box
+	instance   Engine
 
-	// requestLog outlives the engine: rebuilding it to change a rule must not
-	// throw away what the viewer was showing. It is installed on every engine
-	// built here, and decides per connection whether to record.
-	requestLog *RequestLog
-
-	mu  sync.RWMutex
-	cfg *Config
-	// bundle, api and tunnels are the attached gateway, nil while there is
-	// none.
+	mu           sync.RWMutex
+	cfg          *Config
 	bundle       *clientcfg.Bundle
 	api          *API
 	tunnels      []TunnelState
@@ -82,29 +62,17 @@ type Client struct {
 	// selected records which outbound each selector currently points at, so
 	// a switch is only issued when something actually changed.
 	selected map[string]string
-	// ruleSetErrors says why each rule set the rules name could not be
-	// downloaded. Rules using one are left out until it can be.
-	ruleSetErrors map[string]string
 }
 
 // ErrNoCredentials means nobody is signed in to the gateway. Like a refused
 // password, trying again will not help until somebody does.
-var ErrNoCredentials = errors.New("authentication required: sign in to the enterprise gateway")
+var ErrNoCredentials = errors.New("authentication required: sign in to the gateway")
 
-// gatewayHopeless reports whether a gateway failure is one only a person can
-// fix, so retrying would only knock on an account that may lock.
-func gatewayHopeless(err error) bool {
+// hopeless reports whether a failure to connect is one only a person can fix,
+// so retrying would only knock on an account that may lock.
+func hopeless(err error) bool {
 	return errors.Is(err, ErrBadCredentials) || errors.Is(err, ErrNoCredentials) || errors.Is(err, ErrUnauthorized)
 }
-
-// GatewayError is a failure to bring up the enterprise gateway: logging in to
-// its server, or learning its tunnels. It is its own type because it is not a
-// failure of the engine, which runs without the gateway rather than not at
-// all.
-type GatewayError struct{ Err error }
-
-func (e *GatewayError) Error() string { return e.Err.Error() }
-func (e *GatewayError) Unwrap() error { return e.Err }
 
 // LoadBundle reads the JSON produced by `vgctl client-config`.
 func LoadBundle(path string) (*clientcfg.Bundle, error) {
@@ -122,23 +90,20 @@ func LoadBundle(path string) (*clientcfg.Bundle, error) {
 	return &b, nil
 }
 
-// New builds a client. With a bundle it presents token to the gateway's server
-// and learns the current tunnels before generating any configuration; a
-// failure there is a *GatewayError. Without one it touches no network at all.
-func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
+// New builds a client: it presents token to the gateway's server and learns
+// the current tunnels before generating any configuration.
+func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, build BuildEngine, log *slog.Logger) (*Client, error) {
 	c := &Client{
-		runCtx:     ctx,
-		cfg:        cfg,
-		log:        log,
-		selected:   map[string]string{},
-		requestLog: NewRequestLog(cfg.RequestLog),
+		runCtx:   ctx,
+		cfg:      cfg,
+		bundle:   bundle,
+		build:    build,
+		log:      log,
+		selected: map[string]string{},
 	}
-	if bundle != nil {
-		api, tunnels, err := c.login(ctx, bundle, token)
-		if err != nil {
-			return nil, &GatewayError{err}
-		}
-		c.bundle, c.api, c.tunnels = bundle, api, tunnels
+	var err error
+	if c.api, c.tunnels, err = c.login(ctx, bundle, token); err != nil {
+		return nil, err
 	}
 	return c, nil
 }
@@ -161,8 +126,8 @@ func (c *Client) login(ctx context.Context, bundle *clientcfg.Bundle, token stri
 }
 
 // SetOnAuthFailed registers a callback invoked when the server stops
-// recognising the gateway's session. By then the gateway has already been
-// detached from the engine.
+// recognising the session. The engine is still running then; what it was
+// brought up with is no longer good, and closing it is the callback's to do.
 func (c *Client) SetOnAuthFailed(fn func(error)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -177,43 +142,11 @@ func (c *Client) Config() ([]byte, error) {
 	return BuildConfig(c.cfg, c.bundle, c.tunnels)
 }
 
-// API exposes the gateway server's control API, for answering prompts. It is
-// nil while the gateway is not attached.
+// API exposes the gateway server's control API, for answering prompts.
 func (c *Client) API() *API {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.api
-}
-
-// RequestLog is the viewer of recent connections. It is never nil for a
-// client built by New, but a test may leave it out.
-func (c *Client) RequestLog() *RequestLog {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.requestLog
-}
-
-// watchRequests installs the request viewer on an engine that is about to
-// start. It has to be before Start: the router reads its tracker list while
-// connections are being routed, so attaching one afterwards would race with
-// the first connection.
-//
-// The same log goes on every engine, so a rebuild neither loses what it has
-// recorded nor changes whether it records: the switch belongs to the person
-// who set it, not to the configuration the new engine was built from.
-func (c *Client) watchRequests(instance *box.Box) {
-	if c.requestLog == nil {
-		return
-	}
-	instance.Router().AppendTracker(&requestTracker{log: c.requestLog})
-}
-
-// GatewayAttached reports whether the enterprise gateway is part of the
-// engine.
-func (c *Client) GatewayAttached() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.bundle != nil
 }
 
 // IsAdmin reports whether the currently authenticated user has administrator privileges.
@@ -227,18 +160,6 @@ func (c *Client) Tunnels() []TunnelState {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return append([]TunnelState(nil), c.tunnels...)
-}
-
-// RuleSetErrors says which rule sets the rules name could not be downloaded,
-// and why.
-func (c *Client) RuleSetErrors() map[string]string {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	out := make(map[string]string, len(c.ruleSetErrors))
-	for k, v := range c.ruleSetErrors {
-		out[k] = v
-	}
-	return out
 }
 
 // fetchTunnels asks the server which tunnels exist and builds the live tunnel
@@ -288,11 +209,13 @@ func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *
 	return out, nil
 }
 
-func (c *Client) boxContext() context.Context {
+// engineContext is the one engines live in: the client's, never a request's,
+// which ends while the engine goes on.
+func (c *Client) engineContext() context.Context {
 	if c.runCtx != nil {
-		return registryContext(c.runCtx)
+		return c.runCtx
 	}
-	return registryContext(context.Background())
+	return context.Background()
 }
 
 // Start brings up the routing engine.
@@ -306,13 +229,9 @@ func (c *Client) Start(ctx context.Context) error {
 	c.mu.RLock()
 	cfg := c.cfg
 	c.mu.RUnlock()
-	// Before the engine exists there is no proxy to fetch through, so
-	// whatever cannot be had directly is tried again once it does.
-	c.prepareRuleSets(ctx, cfg, nil)
 	if err := c.start(); err != nil {
 		return err
 	}
-	go c.fetchMissingRuleSets()
 
 	c.mu.RLock()
 	up, total := countUp(c.tunnels), len(c.tunnels)
@@ -331,19 +250,13 @@ func (c *Client) start() error {
 		return err
 	}
 
-	boxCtx := c.boxContext()
 	const maxAttempts = 3
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		var parsed option.Options
-		if err := singjson.UnmarshalContext(boxCtx, raw, &parsed); err != nil {
-			return fmt.Errorf("the generated configuration was rejected: %w", err)
-		}
-		instance, err := box.New(box.Options{Context: boxCtx, Options: parsed})
+		instance, err := c.build(c.engineContext(), raw)
 		if err != nil {
-			return fmt.Errorf("build the routing engine: %w", err)
+			return err
 		}
-		c.watchRequests(instance)
 		if err := instance.Start(); err != nil {
 			instance.Close()
 			lastErr = err
@@ -371,86 +284,6 @@ func (c *Client) start() error {
 	return nil
 }
 
-// prepareRuleSets downloads the rule sets cfg needs and records which could
-// not be had. Each is tried directly first, then through proxy when one is
-// given: a dead node must not stop a download the direct path can make, and
-// a blocked download host is what the proxy is for.
-func (c *Client) prepareRuleSets(ctx context.Context, cfg *Config, proxy dialFunc) {
-	c.mu.RLock()
-	gateway := c.bundle != nil
-	c.mu.RUnlock()
-	tags := neededRuleSets(cfg, gateway)
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	errs := fetchRuleSets(ctx, cfg, tags, nil)
-	if len(errs) > 0 && proxy != nil {
-		retry := make([]string, 0, len(errs))
-		for tag := range errs {
-			retry = append(retry, tag)
-		}
-		direct := errs
-		errs = fetchRuleSets(ctx, cfg, retry, proxy)
-		for tag, err := range errs {
-			errs[tag] = fmt.Errorf("%w (through the proxy: %v)", direct[tag], err)
-		}
-	}
-	shown := make(map[string]string, len(errs))
-	for tag, err := range errs {
-		shown[tag] = err.Error()
-		c.log.Warn("could not download a rule set; rules using it are left out", "rule_set", tag, "error", err)
-	}
-	c.mu.Lock()
-	c.ruleSetErrors = shown
-	c.mu.Unlock()
-}
-
-// fetchMissingRuleSets tries again, through the proxy group, for rule sets
-// that could not be downloaded directly, and rebuilds the engine when any
-// arrive. Where the download host is blocked, the proxy is the way to it.
-func (c *Client) fetchMissingRuleSets() {
-	c.mu.RLock()
-	missing := len(c.ruleSetErrors) > 0
-	cfg := c.cfg
-	c.mu.RUnlock()
-	if !missing || len(usableNodes(cfg)) == 0 {
-		return
-	}
-	dial := c.proxyDialer()
-	if dial == nil {
-		return
-	}
-	c.prepareRuleSets(c.boxContext(), cfg, dial)
-	c.mu.RLock()
-	stillMissing := len(c.ruleSetErrors)
-	c.mu.RUnlock()
-	if stillMissing == len(neededRuleSets(cfg, c.GatewayAttached())) {
-		return
-	}
-	c.log.Info("rule sets downloaded through the proxy; rebuilding the routing engine")
-	if err := c.Reload(c.runCtx, cfg); err != nil {
-		c.log.Warn("could not rebuild the routing engine with the new rule sets", "error", err)
-	}
-}
-
-// proxyDialer dials through the running engine's proxy group, or is nil when
-// nothing is running.
-func (c *Client) proxyDialer() dialFunc {
-	c.instanceMu.Lock()
-	instance := c.instance
-	c.instanceMu.Unlock()
-	if instance == nil {
-		return nil
-	}
-	ob, ok := instance.Outbound().Outbound(tagProxy)
-	if !ok {
-		return nil
-	}
-	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return ob.DialContext(ctx, network, M.ParseSocksaddr(addr))
-	}
-}
-
 // startError explains the most common reason starting fails.
 func startError(cfg *Config, err error) error {
 	msg := strings.ToLower(err.Error())
@@ -471,6 +304,9 @@ func (c *Client) Close() error {
 		c.stopWatch = nil
 	}
 	c.mu.Unlock()
+	c.reloadMu.Lock()
+	defer c.reloadMu.Unlock()
+	c.closed = true
 	c.instanceMu.Lock()
 	defer c.instanceMu.Unlock()
 	if c.instance == nil {
@@ -478,19 +314,7 @@ func (c *Client) Close() error {
 	}
 	err := c.instance.Close()
 	c.instance = nil
-	// Every connection went with the engine, so nothing left open is still
-	// running.
-	if c.requestLog != nil {
-		c.requestLog.finishOpen("")
-	}
 	return err
-}
-
-// running reports whether an engine is up.
-func (c *Client) running() bool {
-	c.instanceMu.Lock()
-	defer c.instanceMu.Unlock()
-	return c.instance != nil
 }
 
 // Reload applies a changed configuration.
@@ -506,13 +330,9 @@ func (c *Client) Reload(ctx context.Context, cfg *Config) error {
 	}
 	c.reloadMu.Lock()
 	defer c.reloadMu.Unlock()
-	c.prepareRuleSets(ctx, cfg, c.proxyDialer())
-	return c.reload(ctx, cfg)
-}
-
-// reload rebuilds the engine with cfg and the current gateway. The caller
-// holds reloadMu.
-func (c *Client) reload(ctx context.Context, cfg *Config) error {
+	if c.closed {
+		return errors.New("the connection was closed")
+	}
 	c.mu.RLock()
 	bundle := c.bundle
 	tunnels := append([]TunnelState(nil), c.tunnels...)
@@ -523,13 +343,8 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 		return fmt.Errorf("the new rules could not be compiled: %w", err)
 	}
 
-	boxCtx := c.boxContext()
-	var testParsed option.Options
-	if err := singjson.UnmarshalContext(boxCtx, raw, &testParsed); err != nil {
-		return fmt.Errorf("the new configuration was rejected: %w", err)
-	}
-	if _, err := box.New(box.Options{Context: boxCtx, Options: testParsed}); err != nil {
-		return fmt.Errorf("the new configuration could not be built: %w", err)
+	if _, err := c.build(c.engineContext(), raw); err != nil {
+		return fmt.Errorf("the new configuration could not be used: %w", err)
 	}
 
 	// The listening ports and virtual adapter are held by the running engine,
@@ -541,33 +356,23 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 
 	if previous != nil {
 		previous.Close()
-		// Every connection it carried ended with it. Saying so now is what
-		// keeps the viewer from showing them as still running forever.
-		if c.requestLog != nil {
-			c.requestLog.finishOpen("")
-		}
 		// On Windows and other OSes, virtual adapter removal (e.g. Wintun) and
 		// socket listener teardown are asynchronous in the kernel.
 		// A brief settling period gives the OS time to release resources.
 		time.Sleep(150 * time.Millisecond)
 	}
 
-	startBox := func(rawCfg []byte) (*box.Box, error) {
+	startEngine := func(rawCfg []byte) (Engine, error) {
 		const maxAttempts = 5
 		var lastErr error
 		for attempt := 1; attempt <= maxAttempts; attempt++ {
 			if ctx != nil && ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			var parsed option.Options
-			if err := singjson.UnmarshalContext(boxCtx, rawCfg, &parsed); err != nil {
-				return nil, fmt.Errorf("the new configuration was rejected: %w", err)
-			}
-			inst, err := box.New(box.Options{Context: boxCtx, Options: parsed})
+			inst, err := c.build(c.engineContext(), rawCfg)
 			if err != nil {
-				return nil, fmt.Errorf("the new configuration could not be built: %w", err)
+				return nil, fmt.Errorf("the new configuration could not be used: %w", err)
 			}
-			c.watchRequests(inst)
 			if err := inst.Start(); err != nil {
 				inst.Close()
 				lastErr = err
@@ -583,7 +388,7 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 		return nil, lastErr
 	}
 
-	next, err := startBox(raw)
+	next, err := startEngine(raw)
 	if err != nil {
 		// Nothing is running now. Put the old configuration back rather than
 		// leaving the machine with no routing at all.
@@ -606,7 +411,7 @@ func (c *Client) reload(ctx context.Context, cfg *Config) error {
 	}
 	c.mu.Unlock()
 
-	c.log.Info("configuration reloaded", "rules", len(cfg.Rules), "proxy_rules", len(cfg.ProxyRules), "tunnels", len(tunnels))
+	c.log.Info("configuration reloaded", "rules", len(cfg.Rules), "tunnels", len(tunnels))
 	return nil
 }
 
@@ -617,71 +422,8 @@ func (c *Client) Settings() *Config {
 	return c.cfg
 }
 
-// AttachGateway presents token to the gateway's server and adds its tunnels and
-// rules to the running engine, then keeps them in step with the server.
-//
-// That happens before the engine is touched, so a server that cannot be
-// reached leaves the engine exactly as it was.
-func (c *Client) AttachGateway(ctx context.Context, bundle *clientcfg.Bundle, token string) error {
-	c.mu.RLock()
-	cfg, attached := c.cfg, c.bundle != nil
-	c.mu.RUnlock()
-	if attached {
-		return nil
-	}
-	api, tunnels, err := c.login(ctx, bundle, token)
-	if err != nil {
-		return &GatewayError{err}
-	}
-
-	c.reloadMu.Lock()
-	c.mu.Lock()
-	c.bundle, c.api, c.tunnels = bundle, api, tunnels
-	c.mu.Unlock()
-	if c.running() {
-		c.prepareRuleSets(ctx, cfg, c.proxyDialer())
-		err = c.reload(ctx, cfg)
-	}
-	c.reloadMu.Unlock()
-	if err != nil {
-		c.mu.Lock()
-		c.bundle, c.api, c.tunnels = nil, nil, nil
-		c.mu.Unlock()
-		return err
-	}
-	c.StartWatch()
-	c.log.Info("enterprise gateway attached", "tunnels", len(tunnels))
-	return nil
-}
-
-// DetachGateway takes the gateway's tunnels and rules out of the engine. The
-// session on the server is left as it is: it is what the gateway comes back
-// with, and ending it is signing out.
-func (c *Client) DetachGateway() error {
-	c.mu.Lock()
-	cfg := c.cfg
-	if c.stopWatch != nil {
-		c.stopWatch()
-		c.stopWatch = nil
-	}
-	attached := c.bundle != nil
-	c.bundle, c.api, c.tunnels = nil, nil, nil
-	c.mu.Unlock()
-	if !attached {
-		return nil
-	}
-	var err error
-	c.reloadMu.Lock()
-	if c.running() {
-		err = c.reload(c.runCtx, cfg)
-	}
-	c.reloadMu.Unlock()
-	c.log.Info("enterprise gateway detached")
-	return err
-}
-
-// StartWatch keeps the attached gateway in step with its server until it is
-// detached or the client closes.
+// StartWatch keeps the engine in step with the gateway's server until the
+// client closes.
 func (c *Client) StartWatch() {
 	parent := c.runCtx
 	if parent == nil {
@@ -697,7 +439,7 @@ func (c *Client) StartWatch() {
 	go c.watch(ctx)
 }
 
-// watch keeps the gateway's tunnels in step with the server until ctx is
+// watch keeps the tunnels in step with the server until ctx is
 // cancelled.
 //
 // A tunnel going up or down switches its selector in place. Rebuilding and
@@ -728,12 +470,7 @@ func (c *Client) watch(ctx context.Context) {
 			if errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), "rejected the authorization") || strings.Contains(err.Error(), "unauthorized") {
 				// The tunnels go with the session: a user the server no
 				// longer recognises must not keep reaching its intranets.
-				// The rest of the engine has nothing to do with the server
-				// and keeps running.
-				c.log.Error("the gateway server dropped this session; detaching the gateway", "error", err)
-				if derr := c.DetachGateway(); derr != nil {
-					c.log.Error("could not rebuild the routing engine without the gateway", "error", derr)
-				}
+				c.log.Error("the gateway server dropped this session", "error", err)
 				c.mu.RLock()
 				onFailed := c.onAuthFailed
 				c.mu.RUnlock()
@@ -747,11 +484,6 @@ func (c *Client) watch(ctx context.Context) {
 		}
 
 		c.mu.Lock()
-		if c.api != api {
-			// Detached, or replaced, while the request was out.
-			c.mu.Unlock()
-			return
-		}
 		oldTunnels := c.tunnels
 		c.tunnels = fetched
 		changed := tunnelsStructurallyChanged(oldTunnels, fetched)
@@ -798,7 +530,6 @@ func (c *Client) applySelection(tunnels []TunnelState) {
 	if instance == nil {
 		return
 	}
-	manager := instance.Outbound()
 
 	for _, t := range tunnels {
 		want := c.wantedOutbound(t)
@@ -810,18 +541,8 @@ func (c *Client) applySelection(tunnels []TunnelState) {
 			continue
 		}
 
-		ob, ok := manager.Outbound(t.RouteTag())
-		if !ok {
-			c.log.Warn("no selector for tunnel", "tunnel", t.Name)
-			continue
-		}
-		selector, ok := ob.(*group.Selector)
-		if !ok {
-			c.log.Warn("outbound is not a selector", "tunnel", t.Name)
-			continue
-		}
-		if !selector.SelectOutbound(want) {
-			c.log.Warn("could not switch tunnel routing", "tunnel", t.Name, "target", want)
+		if err := instance.Select(t.RouteTag(), want); err != nil {
+			c.log.Warn("could not switch tunnel routing", "tunnel", t.Name, "target", want, "error", err)
 			continue
 		}
 
@@ -848,56 +569,6 @@ func (c *Client) wantedOutbound(t TunnelState) string {
 	return tagDirect
 }
 
-// SelectProxyNode points the running proxy group at target ("auto",
-// "direct", or a node's tag) without rebuilding anything. It reports false
-// when there is no running group or the group has no such member, in which
-// case the caller has to rebuild to make the choice take effect.
-func (c *Client) SelectProxyNode(target string) bool {
-	c.instanceMu.Lock()
-	instance := c.instance
-	c.instanceMu.Unlock()
-	if instance == nil {
-		return false
-	}
-	ob, ok := instance.Outbound().Outbound(tagProxy)
-	if !ok {
-		return false
-	}
-	selector, ok := ob.(*group.Selector)
-	if !ok {
-		return false
-	}
-	return selector.SelectOutbound(target)
-}
-
-// ProxyNow reports what the proxy group points at, and, when that is the
-// auto group, which node auto has settled on.
-func (c *Client) ProxyNow() (selected, auto string) {
-	c.instanceMu.Lock()
-	instance := c.instance
-	c.instanceMu.Unlock()
-	if instance == nil {
-		return "", ""
-	}
-	return groupNow(instance, tagProxy), groupNow(instance, tagAuto)
-}
-
-// groupNow is the tag of the member a group currently sends TCP through.
-func groupNow(instance *box.Box, tag string) string {
-	ob, ok := instance.Outbound().Outbound(tag)
-	if !ok {
-		return ""
-	}
-	g, ok := ob.(adapter.OutboundGroup)
-	if !ok {
-		return ""
-	}
-	if member := g.Selected(N.NetworkTCP); member != nil {
-		return member.Tag()
-	}
-	return ""
-}
-
 func countUp(tunnels []TunnelState) int {
 	n := 0
 	for _, t := range tunnels {
@@ -907,37 +578,3 @@ func countUp(tunnels []TunnelState) int {
 	}
 	return n
 }
-
-// registryContext registers only the protocols the client uses.
-func registryContext(ctx context.Context) context.Context {
-	inR := inbound.NewRegistry()
-	tun.RegisterInbound(inR)
-	mixed.RegisterInbound(inR)
-
-	outR := outbound.NewRegistry()
-	direct.RegisterOutbound(outR)
-	block.RegisterOutbound(outR)
-	trojan.RegisterOutbound(outR)
-	vmess.RegisterOutbound(outR)
-	vless.RegisterOutbound(outR)
-	shadowsocks.RegisterOutbound(outR)
-	anytls.RegisterOutbound(outR)
-	socks.RegisterOutbound(outR)
-	http.RegisterOutbound(outR)
-	group.RegisterSelector(outR)
-	group.RegisterURLTest(outR)
-	registerQUICOutbounds(outR)
-
-	dnsR := dns.NewTransportRegistry()
-	transport.RegisterUDP(dnsR)
-	transport.RegisterTCP(dnsR)
-	transport.RegisterTLS(dnsR)
-	transport.RegisterHTTPS(dnsR)
-	local.RegisterTransport(dnsR)
-	registerQUICTransports(dnsR)
-
-	return box.Context(ctx, inR, outR, endpoint.NewRegistry(), dnsR, service.NewRegistry(), certificate.NewRegistry())
-}
-
-// ensure the adapter import is used for its interface assertions.
-var _ adapter.Outbound = (*group.Selector)(nil)

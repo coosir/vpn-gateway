@@ -346,16 +346,6 @@ func TestDefaultResolverHasNoDetour(t *testing.T) {
 	t.Fatal("the default resolver is missing")
 }
 
-func TestParseDNSURLOmitsEmptyDetour(t *testing.T) {
-	got, err := parseDNSURL("https://1.1.1.1/dns-query", "t", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := got["detour"]; ok {
-		t.Error("an empty detour was still written to the config")
-	}
-}
-
 func TestParseDNSURL(t *testing.T) {
 	tests := []struct {
 		in      string
@@ -363,17 +353,16 @@ func TestParseDNSURL(t *testing.T) {
 		wantErr bool
 	}{
 		{in: "local", want: map[string]any{"type": "local", "tag": "t"}},
-		{in: "udp://192.168.1.1", want: map[string]any{"type": "udp", "server": "192.168.1.1", "tag": "t", "detour": "d"}},
-		// sing-box rejects an explicit detour to the bare direct outbound,
-		// so an empty detour must be left out entirely.
-		{in: "tcp://10.0.0.1:5353", want: map[string]any{"type": "tcp", "server": "10.0.0.1", "server_port": 5353, "tag": "t", "detour": "d"}},
-		{in: "tls://1.1.1.1", want: map[string]any{"type": "tls", "server": "1.1.1.1", "tag": "t", "detour": "d"}},
-		{in: "https://1.1.1.1/dns-query", want: map[string]any{"type": "https", "server": "1.1.1.1", "path": "/dns-query", "tag": "t", "detour": "d"}},
+		{in: "udp://192.168.1.1", want: map[string]any{"type": "udp", "server": "192.168.1.1", "tag": "t"}},
+		{in: "tcp://10.0.0.1:5353", want: map[string]any{"type": "tcp", "server": "10.0.0.1", "server_port": 5353, "tag": "t"}},
+		{in: "tls://1.1.1.1", want: map[string]any{"type": "tls", "server": "1.1.1.1", "tag": "t"}},
+		{in: "https://1.1.1.1/dns-query", want: map[string]any{"type": "https", "server": "1.1.1.1", "path": "/dns-query", "tag": "t"}},
 		{in: "ftp://1.1.1.1", wantErr: true},
+		{in: "quic://1.1.1.1", wantErr: true}, // not built in
 		{in: "https://", wantErr: true},
 	}
 	for _, tc := range tests {
-		got, err := parseDNSURL(tc.in, "t", "d")
+		got, err := parseDNSURL(tc.in, "t")
 		if tc.wantErr {
 			if err == nil {
 				t.Errorf("parseDNSURL(%q) succeeded, want an error", tc.in)
@@ -463,90 +452,6 @@ func TestUserRulesPrecedeAutoRules(t *testing.T) {
 	}
 	if !all[len(all)-1].Auto {
 		t.Error("auto rule should be at the bottom")
-	}
-}
-
-func TestGlobalModeRouteFinal(t *testing.T) {
-	cfg := baseConfig()
-	cfg.Mode = ModeGlobal
-	cfg.CustomNodes = []CustomNode{
-		{ID: "hk1", Name: "Hong Kong 01", Server: "hk.example.com", Port: 443, Password: "pass"},
-	}
-	cfg.SelectedNode = "node-hk1"
-
-	built := build(t, cfg, testTunnels())
-	route, ok := built["route"].(map[string]any)
-	if !ok {
-		t.Fatal("missing route section")
-	}
-	if route["final"] != tagProxy {
-		t.Errorf("route.final = %v, want %v in global mode", route["final"], tagProxy)
-	}
-
-	// In rule mode, route.final should be tagDirect
-	cfg.Mode = ModeRule
-	builtRule := build(t, cfg, testTunnels())
-	routeRule, _ := builtRule["route"].(map[string]any)
-	if routeRule["final"] != tagDirect {
-		t.Errorf("route.final = %v, want %v in rule mode", routeRule["final"], tagDirect)
-	}
-}
-
-func TestProxySelectorNodeSelectionAndDeselection(t *testing.T) {
-	cfg := baseConfig()
-	cfg.CustomNodes = []CustomNode{
-		{ID: "hk1", Name: "Hong Kong 01", Server: "hk.example.com", Port: 443, Password: "pass"},
-		{ID: "jp1", Name: "Tokyo 01", Server: "jp.example.com", Port: 443, Password: "pass"},
-	}
-
-	// 1. With selected node
-	cfg.SelectedNode = "node-jp1"
-	built := build(t, cfg, testTunnels())
-	outbounds, _ := built["outbounds"].([]any)
-	var proxySelector map[string]any
-	for _, o := range outbounds {
-		om := o.(map[string]any)
-		if om["tag"] == tagProxy {
-			proxySelector = om
-			break
-		}
-	}
-	if proxySelector == nil {
-		t.Fatal("proxy selector outbound not found")
-	}
-	if proxySelector["default"] != "node-jp1" {
-		t.Errorf("proxy selector default = %v, want node-jp1", proxySelector["default"])
-	}
-
-	// 2. Nothing chosen follows the fastest node.
-	cfg.SelectedNode = ""
-	builtDeselected := build(t, cfg, testTunnels())
-	outboundsDeselected, _ := builtDeselected["outbounds"].([]any)
-	var proxySelectorDeselected map[string]any
-	for _, o := range outboundsDeselected {
-		om := o.(map[string]any)
-		if om["tag"] == tagProxy {
-			proxySelectorDeselected = om
-			break
-		}
-	}
-	if proxySelectorDeselected == nil {
-		t.Fatal("proxy selector outbound not found when deselected")
-	}
-	if proxySelectorDeselected["default"] != tagAuto {
-		t.Errorf("proxy selector default when nothing is chosen = %v, want %v", proxySelectorDeselected["default"], tagAuto)
-	}
-
-	// 3. Choosing direct is a choice of its own.
-	cfg.SelectedNode = TargetDirect
-	if got := findOutbound(t, build(t, cfg, testTunnels()), tagProxy)["default"]; got != tagDirect {
-		t.Errorf("proxy selector default when direct is chosen = %v, want %v", got, tagDirect)
-	}
-
-	// 4. A node a subscription update dropped falls back to auto.
-	cfg.SelectedNode = "node-gone"
-	if got := findOutbound(t, build(t, cfg, testTunnels()), tagProxy)["default"]; got != tagAuto {
-		t.Errorf("proxy selector default for a vanished node = %v, want %v", got, tagAuto)
 	}
 }
 

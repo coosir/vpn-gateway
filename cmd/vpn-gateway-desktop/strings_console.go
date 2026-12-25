@@ -27,8 +27,7 @@ var consoleStrings = map[string]map[string]string{
 		"setup.autoDone":   "已自动导入 %v",
 		"setup.autoFailed": "%v 无法导入：%v",
 
-		"nodes.deleteConfirm": "删除 %v？",
-		"setup.command":       "vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json",
+		"setup.command": "vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json",
 	},
 	"en": {
 		"lang.name":   "EN",
@@ -52,8 +51,7 @@ var consoleStrings = map[string]map[string]string{
 		"setup.autoDone":   "Imported %v",
 		"setup.autoFailed": "Could not import %v: %v",
 
-		"nodes.deleteConfirm": "Delete %v?",
-		"setup.command":       "vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json",
+		"setup.command": "vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json",
 	},
 }
 

@@ -8,25 +8,18 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 )
 
-// gatewayPane is everything about the enterprise gateway in one place: its
-// switch, the server and who is signed in to it, importing the bundle the
-// server issued, and what its tunnels carry.
+// gatewayPane is the gateway's address and who is signed in to it, and
+// importing the bundle its server issued.
 func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
-	switching := core.NewSignal(cx, false)
-	configured := func() bool { return k.st().Session.Gateway.Configured }
-
 	return []core.Node{
 		paneHeader(cx, func() string { return t("gw.title") }, func() string { return t("gw.sub") }),
-		gatewayCard(cx, k, switching, false),
 		gatewayAccount(cx, k),
 		bundleImport(cx, k),
-		core.Show{When: configured, Then: func(cx *core.Scope) core.Node { return gatewayRouting(cx, k) }},
 	}
 }
 
@@ -123,7 +116,7 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 								)),
 								wrapRow(8,
 									act{TestID: "gateway-pass-save", Kind: btnPrimary, Text: func() string { return t("gw.passSave") }, Disabled: busy.Get, OnPress: change},
-									act{TestID: "gateway-pass-cancel", Kind: btnQuiet, Text: func() string { return t("nodes.cancel") },
+									act{TestID: "gateway-pass-cancel", Kind: btnQuiet, Text: func() string { return t("cancel") },
 										OnPress: func() { forget(); n.Set(note{}) }},
 									noteView(cx, n),
 								),
@@ -157,45 +150,6 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 				)
 			},
 		},
-	))
-}
-
-func gatewayRouting(cx *core.Scope, k *ctl) core.Node {
-	t := k.t
-	n := core.NewSignal(cx, note{})
-	saving := core.NewSignal(cx, false)
-	onFail := draftOfSaved(cx, func() string {
-		if v := k.st().Client.OnFailure; v != "" {
-			return v
-		}
-		return client.TargetDirect
-	})
-	autoRoutes := draftOfSaved(cx, func() bool { return k.st().Client.AutoRoutes })
-	autoDomains := draftOfSaved(cx, func() bool { return k.st().Client.AutoDomains })
-
-	save := func() {
-		f, r, d := onFail.GetUntracked(), autoRoutes.GetUntracked(), autoDomains.GetUntracked()
-		k.run(saving, n, t("gw.saved"), func(ctx context.Context, a *api) error {
-			return a.SetSettings(ctx, settingsPatch{OnFailure: &f, AutoRoutes: &r, AutoDomains: &d})
-		})
-	}
-
-	return card(cx, column(18,
-		cardTitle(cx, func() string { return t("gw.settingsTitle") }),
-		formField(cx, func() string { return t("settings.onfail") }, func() string { return t("settings.onfail.b") },
-			choice(cx, func() []ui.Option[string] {
-				return []ui.Option[string]{opt(client.TargetDirect, t("t.direct")), opt(client.TargetBlock, t("t.block"))}
-			}, onFail.Get, onFail.Set, 0, "gateway-onfailure", func() string { return t("settings.onfail") })),
-		column(8,
-			checkRow(cx, func() string { return t("settings.autoroutes") }, func() string { return t("settings.autoroutesHint") },
-				onOff{Checked: autoRoutes.Get, OnChange: autoRoutes.Set, TestID: "gateway-autoroutes", Label: func() string { return t("settings.autoroutes") }}),
-			checkRow(cx, func() string { return t("settings.autodomains") }, func() string { return t("settings.autodomainsHint") },
-				onOff{Checked: autoDomains.Get, OnChange: autoDomains.Set, TestID: "gateway-autodomains", Label: func() string { return t("settings.autodomains") }}),
-		),
-		wrapRow(8,
-			act{TestID: "gateway-save", Kind: btnPrimary, Text: func() string { return t("settings.save") }, Disabled: saving.Get, OnPress: save},
-			noteView(cx, n),
-		),
 	))
 }
 

@@ -2,12 +2,6 @@ GO      ?= go
 BIN     := bin
 LDFLAGS := -s -w
 
-# The client's proxy protocols that sing-box keeps behind build tags:
-# with_quic for hysteria2 and tuic, with_utls for reality and browser TLS
-# fingerprints. Nodes that need one are skipped, not fatal, in a build without
-# it -- but every client that ships is built with both.
-CLIENT_TAGS := with_quic with_utls
-
 # Cross-compilation target for `make dist`. A NAS is usually linux/amd64;
 # set GOARCH=arm64 for an ARM one.
 DIST_OS   ?= linux
@@ -22,7 +16,7 @@ build:
 	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway-server ./cmd/vpn-gateway-server
 	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vg-agent ./cmd/vg-agent
 	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vgctl ./cmd/vgctl
-	$(GO) build -tags "$(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway ./cmd/vpn-gateway
+	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway ./cmd/vpn-gateway
 
 test:
 	$(GO) test ./...
@@ -35,8 +29,8 @@ check: build vet test
 # The desktop shell is excluded from the default build, so check it too where
 # its libraries are present.
 check-desktop:
-	$(DESKTOP_ENV) $(GO) vet -tags desktop ./cmd/vpn-gateway-desktop
-	$(DESKTOP_ENV) $(GO) test -tags desktop ./cmd/vpn-gateway-desktop
+	$(DESKTOP_ENV) $(GO) vet -tags "desktop $(NSGO_TRIM)" ./cmd/vpn-gateway-desktop
+	$(DESKTOP_ENV) $(GO) test -tags "desktop $(NSGO_TRIM)" ./cmd/vpn-gateway-desktop
 
 # --- binaries -------------------------------------------------------------
 
@@ -56,7 +50,7 @@ dist:
 	GOOS=$(DIST_OS) GOARCH=$(DIST_ARCH) CGO_ENABLED=0 \
 		$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/vgctl ./cmd/vgctl
 	GOOS=$(DIST_OS) GOARCH=$(DIST_ARCH) CGO_ENABLED=0 \
-		$(GO) build -tags "$(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/vpn-gateway ./cmd/vpn-gateway
+		$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/vpn-gateway ./cmd/vpn-gateway
 	@echo "built for $(DIST_OS)/$(DIST_ARCH) in $(DIST)"
 
 # The minimum macOS the desktop shell is built for. 12.0 because sing-box's TLS
@@ -78,13 +72,20 @@ NSGO_FLAGS  := -X $(NSGO).appID=org.vpn-gateway.desktop -X $(NSGO).appName=vpn-g
 	-X $(NSGO).appBuild=$(shell sed -n 's/^\s*Build = "\(.*\)"/\1/p' internal/version/version.go) \
 	-X $(NSGO).appRelease=1
 
+# The parts of nsgo the window does not use, left out of it. `nsgo build` adds
+# these after looking for uses of each in the app; the ordinary go build has to
+# be told. Using one of them -- a shader, a Tailwind class, nsgo's updater --
+# means taking its tag out here first. The tests are run with them too.
+NSGO_TRIM := nsgo_noupdates nsgo_noselectionformat nsgo_notailwind nsgo_nocustomcursor \
+	nsgo_noshader nsgo_noscancode nsgo_noauthsession nsgo_nospeak
+
 # The tray and window. nsgo draws natively and loads the platform's libraries
 # at run time (WebView2 on Windows, AppKit on macOS, GTK 4 and WebKitGTK on
 # Linux), so nothing has to be installed to build it, and GOOS=windows works
 # from anywhere. It is behind a build tag so a headless server still builds
 # everything else.
 desktop:
-	$(DESKTOP_ENV) $(GO) build -tags "desktop $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS)" \
+	$(DESKTOP_ENV) $(GO) build -tags "desktop nsgo_release $(NSGO_TRIM)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS)" \
 		-o $(BIN)/vpn-gateway-desktop ./cmd/vpn-gateway-desktop
 
 # A macOS application bundle, so the shell can be launched from Finder and
@@ -102,7 +103,7 @@ APPDIR := dist/$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH)
 APP    := $(APPDIR)/vpn-gateway.app
 
 app: desktop
-	$(GO) build -tags "$(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway ./cmd/vpn-gateway
+	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway ./cmd/vpn-gateway
 	@rm -rf "$(APP)" "$(APPDIR)/icon.iconset"
 	@mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp packaging/macos/Info.plist "$(APP)/Contents/Info.plist"
@@ -129,13 +130,13 @@ PACKED := internal/clientbin/client.bin
 windows:
 	@mkdir -p dist/windows-amd64
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-		$(GO) build -tags "with_gvisor $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS)" \
+		$(GO) build -tags with_gvisor -trimpath -ldflags="$(LDFLAGS)" \
 		-o dist/windows-amd64/vpn-gateway.exe ./cmd/vpn-gateway
 	@set -e; \
 	trap 'rm -f $(PACKED)' EXIT; \
 	gzip -9 -c dist/windows-amd64/vpn-gateway.exe > $(PACKED); \
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-		$(GO) build -tags "desktop packed with_gvisor $(CLIENT_TAGS)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS) -H=windowsgui" \
+		$(GO) build -tags "desktop packed with_gvisor nsgo_release $(NSGO_TRIM)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS) -H=windowsgui" \
 		-o dist/windows-amd64/vpn-gateway-desktop.exe ./cmd/vpn-gateway-desktop
 	@echo "built dist/windows-amd64/vpn-gateway-desktop.exe (carries vpn-gateway.exe) and vpn-gateway.exe"
 

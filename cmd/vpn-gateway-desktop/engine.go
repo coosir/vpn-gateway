@@ -11,7 +11,12 @@ import (
 
 // snapshot is the little of the service's state that fits in a menu.
 type snapshot struct {
-	Phase       client.Phase
+	Phase client.Phase
+	// Retrying is a connection that was lost and is being tried again.
+	Retrying bool
+	// SignedOut means nobody is signed in to the gateway, which is done in
+	// the window.
+	SignedOut   bool
 	TunnelCount int
 	Tunnels     []tunnelLine
 
@@ -50,7 +55,12 @@ func snapshotOf(c connState) snapshot {
 	}
 
 	st := c.State
-	snap := snapshot{Phase: st.Session.Phase, TunnelCount: st.Session.TunnelCount}
+	snap := snapshot{
+		Phase:       phaseOf(st),
+		Retrying:    canStop(st.Session.Phase, st.Session.LastError) && st.Session.Phase == client.PhaseConnecting,
+		SignedOut:   phaseOf(st) != client.PhaseSetup && mustSignIn(st),
+		TunnelCount: st.Session.TunnelCount,
+	}
 	for _, t := range st.Tunnels {
 		snap.Tunnels = append(snap.Tunnels, tunnelLine{Name: t.Name, Up: t.Up, Wanted: t.Wanted})
 	}

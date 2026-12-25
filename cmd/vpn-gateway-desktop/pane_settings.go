@@ -16,8 +16,9 @@ import (
 )
 
 // settingsPane is the web interface's client settings: how traffic is
-// captured, TUN's advanced settings, the proxy port and DNS, saved together,
-// with the background service above them.
+// captured, TUN's advanced settings, the proxy port, what happens when a
+// tunnel is down, DNS and the rules tunnels hand down, saved together, with
+// the background service above them.
 func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
 	c := func() clientView { return k.st().Client }
@@ -36,7 +37,14 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 	strict := draftOfSaved(cx, func() bool { return c().TUNStrictRoute })
 	listen := draftOfSaved(cx, func() string { return c().ProxyListen })
 	dns := draftOfSaved(cx, func() string { return c().DNSDefault })
-	dnsRemote := draftOfSaved(cx, func() string { return c().DNSRemote })
+	onFail := draftOfSaved(cx, func() string {
+		if v := c().OnFailure; v != "" {
+			return v
+		}
+		return client.TargetDirect
+	})
+	autoRoutes := draftOfSaved(cx, func() bool { return c().AutoRoutes })
+	autoDomains := draftOfSaved(cx, func() bool { return c().AutoDomains })
 
 	// The adapters the outbound connection can be pinned to, asked for once
 	// when the pane opens.
@@ -67,8 +75,9 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 		if d == "" {
 			d = "local"
 		}
-		r := strings.TrimSpace(dnsRemote.GetUntracked())
-		patch := settingsPatch{TUN: &tp, Proxy: &client.ProxyConfig{Enabled: !on, Listen: l}, DNSDefault: &d, DNSRemote: &r}
+		of, ar, ad := onFail.GetUntracked(), autoRoutes.GetUntracked(), autoDomains.GetUntracked()
+		patch := settingsPatch{TUN: &tp, Proxy: &client.ProxyConfig{Enabled: !on, Listen: l}, DNSDefault: &d,
+			OnFailure: &of, AutoRoutes: &ar, AutoDomains: &ad}
 		k.run(saving, n, t("settings.saved"), func(ctx context.Context, a *api) error { return a.SetSettings(ctx, patch) })
 	}
 
@@ -154,12 +163,19 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 		formField(cx, func() string { return t("settings.proxyListen") }, nil,
 			field{Value: listen.Get, OnChange: listen.Set, Placeholder: fixed("127.0.0.1:1080"), TestID: "settings-listen",
 				Label: func() string { return t("settings.proxyListen") }}),
+		formField(cx, func() string { return t("settings.onfail") }, func() string { return t("settings.onfail.b") },
+			choice(cx, func() []ui.Option[string] {
+				return []ui.Option[string]{opt(client.TargetDirect, t("t.direct")), opt(client.TargetBlock, t("t.block"))}
+			}, onFail.Get, onFail.Set, 0, "settings-onfailure", func() string { return t("settings.onfail") })),
 		formField(cx, func() string { return t("settings.dns") }, func() string { return t("settings.dns.b") },
 			field{Value: dns.Get, OnChange: dns.Set, Placeholder: fixed("local"), TestID: "settings-dns",
 				Label: func() string { return t("settings.dns") }}),
-		formField(cx, func() string { return t("settings.dnsRemote") }, func() string { return t("settings.dnsRemote.b") },
-			field{Value: dnsRemote.Get, OnChange: dnsRemote.Set, Placeholder: fixed("https://1.1.1.1/dns-query"), TestID: "settings-dns-remote",
-				Label: func() string { return t("settings.dnsRemote") }}),
+		formField(cx, nil, nil, column(8,
+			checkRow(cx, func() string { return t("settings.autoroutes") }, func() string { return t("settings.autoroutesHint") },
+				onOff{Checked: autoRoutes.Get, OnChange: autoRoutes.Set, TestID: "settings-autoroutes", Label: func() string { return t("settings.autoroutes") }}),
+			checkRow(cx, func() string { return t("settings.autodomains") }, func() string { return t("settings.autodomainsHint") },
+				onOff{Checked: autoDomains.Get, OnChange: autoDomains.Set, TestID: "settings-autodomains", Label: func() string { return t("settings.autodomains") }}),
+		)),
 		wrapRow(8,
 			act{TestID: "settings-save", Kind: btnPrimary, Text: func() string { return t("settings.save") }, Disabled: saving.Get, OnPress: save},
 			noteView(cx, n),

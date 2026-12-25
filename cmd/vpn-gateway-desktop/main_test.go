@@ -72,25 +72,21 @@ func attached(phase client.Phase) connState {
 	}
 }
 
-func TestMenuOffersConnectWithNothingConfigured(t *testing.T) {
-	// With no gateway it is an ordinary proxy client, and that connects too:
-	// there is nothing to set up first. What it must not do is mention
-	// tunnels that do not exist.
-	v := buildView(snapshotOf(attached(client.PhaseIdle)), translator("en"))
-	if v.Status != "Not connected" {
+func TestMenuPointsToTheWindowWithNoGateway(t *testing.T) {
+	// There is nothing to connect to until a gateway is set up, which is
+	// done in the window.
+	v := buildView(snapshotOf(attached(client.PhaseSetup)), translator("en"))
+	if v.Status != "Not set up yet" {
 		t.Errorf("status = %q", v.Status)
 	}
-	if v.Healthy {
-		t.Error("an idle application was shown as healthy")
-	}
-	if !v.CanToggle || v.Action != "Connect" {
-		t.Errorf("action = %q, canToggle = %t", v.Action, v.CanToggle)
+	if v.Healthy || v.CanToggle {
+		t.Errorf("healthy = %t, canToggle = %t with no gateway", v.Healthy, v.CanToggle)
 	}
 }
 
 func TestMenuIsChineseByDefault(t *testing.T) {
-	v := buildView(snapshotOf(attached(client.PhaseIdle)), translator("zh"))
-	if v.Status != "未连接" {
+	v := buildView(snapshotOf(attached(client.PhaseSetup)), translator("zh"))
+	if v.Status != "尚未配置" {
 		t.Errorf("status = %q", v.Status)
 	}
 }
@@ -192,7 +188,7 @@ func TestEveryTrayStringTheMenuAsksForExists(t *testing.T) {
 	// Every key the menu uses, checked against the table rather than trusted.
 	tr := translator("zh")
 	for _, key := range []string{
-		"title", "description", "open", "connect", "disconnect", "quit",
+		"title", "description", "status.signedout", "tip.signedout", "open", "connect", "disconnect", "quit",
 		"status.setup", "status.idle", "status.connecting", "status.failed", "status.up",
 		"tunnel.up", "tunnel.down",
 		"tip.setup", "tip.idle", "tip.connecting", "tip.failed", "tip.ok",
@@ -254,6 +250,32 @@ func TestConnectingIsSomethingTheTrayIsToldAbout(t *testing.T) {
 	}
 	if !up.Healthy || idle.Healthy {
 		t.Errorf("healthy = %t connected, %t idle", up.Healthy, idle.Healthy)
+	}
+}
+
+// Connecting would only fail while nobody is signed in, and a lost connection
+// is tried until somebody calls it off.
+func TestTheMenuFollowsWhoIsSignedInAndWhatIsRetried(t *testing.T) {
+	tr := translator("en")
+	at := func(phase client.Phase, lastError string, signedIn bool) view {
+		var c connState
+		c.Service = serviceInfo{Inspected: true, Supported: true, Installed: true, Running: true}
+		c.Reachable = true
+		c.State.Session = client.SessionStatus{Phase: phase, LastError: lastError,
+			Gateway: client.GatewayStatus{Configured: true, SignedIn: signedIn}}
+		return buildView(snapshotOf(c), tr)
+	}
+	if v := at(client.PhaseIdle, "", false); v.CanToggle || v.Status != "Not logged in to the gateway" {
+		t.Errorf("signed out: %+v", v)
+	}
+	if v := at(client.PhaseIdle, "", true); !v.CanToggle || v.Action != "Connect" {
+		t.Errorf("signed in: %+v", v)
+	}
+	if v := at(client.PhaseConnecting, "", true); v.CanToggle {
+		t.Errorf("connecting: %+v", v)
+	}
+	if v := at(client.PhaseConnecting, "the server is away", true); !v.CanToggle || v.Action != "Disconnect" {
+		t.Errorf("connecting again: %+v", v)
 	}
 }
 

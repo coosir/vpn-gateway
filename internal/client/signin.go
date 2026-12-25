@@ -16,7 +16,7 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 )
 
-// Signing in to the enterprise gateway.
+// Signing in to the gateway.
 //
 // What is kept is the session token the server issued, never the password.
 // The token opens the tunnels its user may use and nothing else, it can be
@@ -127,7 +127,7 @@ func (s *Session) forgetPassword() {
 	}
 }
 
-// gatewayToken is the token to bring the gateway up with, empty when nobody
+// gatewayToken is the token to connect with, empty when nobody
 // is signed in.
 //
 // A configuration written by an earlier version, or by hand, names a username
@@ -151,7 +151,7 @@ func (s *Session) gatewayToken(ctx context.Context, bundle *clientcfg.Bundle) (s
 		if errors.Is(err, ErrBadCredentials) {
 			s.forgetPassword()
 		}
-		return "", &GatewayError{err}
+		return "", err
 	}
 	s.keepLogin(api)
 	if api.Remembered {
@@ -316,42 +316,35 @@ func (s *Session) SignIn(ctx context.Context, address, username, password string
 	s.keepLogin(api)
 	s.forgetPassword()
 	s.exchangeMu.Unlock()
-	s.log.Info("signed in to the enterprise gateway", "server", base)
-	s.restartGateway(previous)
+	s.log.Info("signed in to the gateway", "server", base)
+	s.reconnect(previous)
 	return nil
 }
 
-// SignOut ends the session on the server and forgets it here. The gateway
-// comes off a running engine; everything else keeps running.
+// SignOut disconnects, ends the session on the server and forgets it here.
 func (s *Session) SignOut(ctx context.Context) error {
 	s.signMu.Lock()
 	defer s.signMu.Unlock()
 
-	s.mu.Lock()
-	s.endRetry()
-	s.mu.Unlock()
-	s.attachMu.Lock()
-	defer s.attachMu.Unlock()
+	// Ended first: an attempt under way must not trade a saved password for a
+	// session after this one is gone.
+	err := s.Disconnect()
 	s.exchangeMu.Lock()
 	s.mu.RLock()
-	previous, c := s.login, s.client
+	previous := s.login
 	s.mu.RUnlock()
 	s.forgetLogin(previous.Token)
 	s.forgetPassword()
 	s.exchangeMu.Unlock()
 
-	var err error
-	if c != nil {
-		err = c.DetachGateway()
-		s.mu.Lock()
-		if s.client == c && s.cfg.GatewayWanted() {
-			s.setGateway(GatewayFailed, nil)
-		}
-		s.announce()
-		s.mu.Unlock()
+	s.mu.Lock()
+	if s.phase == PhaseFailed {
+		// Whatever connecting last failed on is not news to nobody.
+		s.setPhase(s.restPhase(), nil)
 	}
+	s.mu.Unlock()
 	revoke(previous)
-	s.log.Info("signed out of the enterprise gateway")
+	s.log.Info("signed out of the gateway")
 	return err
 }
 
@@ -383,7 +376,7 @@ func (s *Session) ChangePassword(ctx context.Context, current, next string) erro
 	renewed, err := api.ChangePassword(ctx, current, next)
 	switch {
 	case errors.Is(err, ErrUnauthorized):
-		s.signedOut(token, err)
+		s.signedOut(token)
 		return errors.New("this session has expired; sign in again")
 	case isStatus(err, http.StatusNotFound), isStatus(err, http.StatusForbidden):
 		return errors.New("this server does not let users change their own password; update the server, or ask an administrator")
@@ -401,57 +394,50 @@ func (s *Session) ChangePassword(ctx context.Context, current, next string) erro
 	s.forgetPassword()
 	s.exchangeMu.Unlock()
 	if !renewed {
-		s.signedOut(token, nil)
+		s.signedOut(token)
 		return errors.New("the password was changed; sign in again with the new one")
 	}
 	s.exchangeMu.Lock()
 	s.keepLogin(api)
 	s.exchangeMu.Unlock()
-	s.restartGateway(savedLogin{})
+	s.reconnect(savedLogin{})
 	return nil
 }
 
-// signedOut records that the server no longer takes token.
-func (s *Session) signedOut(token string, reason error) {
+// signedOut records that the server no longer takes token, and takes down the
+// connection made with it.
+func (s *Session) signedOut(token string) {
 	if !s.forgetLogin(token) {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.endRetry()
-	if s.client != nil && s.cfg.GatewayWanted() {
-		s.setGateway(GatewayFailed, reason)
-	}
+	c := s.client
+	s.mu.Unlock()
+	s.drop(c, PhaseFailed, ErrUnauthorized)
 }
 
-// restartGateway puts the gateway on a running engine again, for a session or
-// a server that is not the one it is attached with, and then ends the session
+// reconnect moves the connection onto the session and server there are now,
+// when there is one or somebody is waiting for one, and then ends the session
 // it replaces: ended first, the server would cut the tunnels in use.
 //
 // It returns at once. Rebuilding the engine takes a while, and what somebody
 // is waiting to hear is whether they are signed in.
-func (s *Session) restartGateway(previous savedLogin) {
+func (s *Session) reconnect(previous savedLogin) {
 	s.mu.Lock()
-	c := s.client
 	s.endRetry()
-	wanted := c != nil && s.bundle != nil && s.cfg.GatewayWanted()
-	if wanted {
-		s.gwError = ""
-		s.setGateway(GatewayConnecting, nil)
-	}
+	stops, building := s.stops, s.connecting
+	// A connection that failed is one somebody asked for: signing in is what
+	// it was waiting for. One nobody asked for is not made.
+	wanted := s.client != nil || building != nil || s.phase == PhaseConnecting || s.phase == PhaseFailed
 	s.mu.Unlock()
 	go func() {
 		if wanted {
-			s.attachMu.Lock()
-			if err := c.DetachGateway(); err != nil {
-				s.log.Warn("could not take the previous gateway off the engine", "error", err)
+			if building != nil {
+				<-building
 			}
-			s.mu.Lock()
-			s.announce()
-			s.mu.Unlock()
-			s.attachMu.Unlock()
-			if err := s.bringGatewayUp(context.Background()); err != nil && !errors.Is(err, errGatewayNotWanted) {
-				s.log.Warn("could not bring the gateway up", "error", err)
+			if err := s.rebuild(stops); err != nil && !errors.Is(err, errStopped) && !hopeless(err) {
+				s.retry(err, stops)
 			}
 		}
 		s.mu.RLock()
@@ -461,6 +447,20 @@ func (s *Session) restartGateway(previous savedLogin) {
 			revoke(previous)
 		}
 	}()
+}
+
+// rebuild replaces a connection made with another session, or to another
+// server, than there is now.
+func (s *Session) rebuild(stops uint64) error {
+	s.mu.RLock()
+	c := s.client
+	current := c != nil && s.clientBundle == s.bundle && s.clientToken == s.tokenFor(s.bundle)
+	s.mu.RUnlock()
+	if current {
+		return nil
+	}
+	s.drop(c, PhaseConnecting, nil)
+	return s.connect(context.Background(), stops)
 }
 
 // revoke ends a session on the server that issued it. Failing is no reason to

@@ -138,8 +138,8 @@ func (b act) Render(cx *core.Scope) core.Node {
 				s.Background, s.BorderColor = p.accent, p.accent
 				s.Active = &core.Style{Background: p.accentPressed, BorderColor: p.accentPressed}
 			case btnDanger:
-				s.BorderColor = p.downBorder
-				s.Active = &core.Style{Background: p.downBg}
+				s.BorderColor, s.Background = p.downBorder, p.downBg
+				s.Active = &core.Style{Background: p.pressed}
 			case btnQuiet:
 				// No border rather than a transparent one, which nsgo takes for
 				// one whose color was not said and draws in the text's.
@@ -181,16 +181,11 @@ type onOff struct {
 	Checked  func() bool
 	OnChange func(bool)
 	Disabled func() bool
-	Big      bool
 	Label    func() string
 	TestID   string
 }
 
 func (s onOff) Render(cx *core.Scope) core.Node {
-	scale := core.Points(1)
-	if s.Big {
-		scale = 1.25
-	}
 	off := func() bool { return s.Disabled != nil && s.Disabled() }
 	flip := func() {
 		if !off() && s.OnChange != nil {
@@ -215,7 +210,7 @@ func (s onOff) Render(cx *core.Scope) core.Node {
 				bg = p.accent
 			}
 			st := core.Style{
-				Width: core.Pt(40 * scale), Height: core.Pt(22 * scale), CornerRadius: 11 * scale,
+				Width: core.Pt(40), Height: core.Pt(22), CornerRadius: 11,
 				Background: bg, Cursor: core.CursorPointer, FlexShrink: core.Shrink(0),
 				Transition: core.Transition{Duration: 160 * time.Millisecond}, FocusVisible: focusRing(p),
 			}
@@ -226,13 +221,13 @@ func (s onOff) Render(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{core.View{StyleFunc: func() core.Style {
 			p := pal(cx)
-			left, knob := 3*scale, rgb(0xffffff)
+			left, knob := core.Points(3), rgb(0xffffff)
 			if s.Checked() {
-				left, knob = left+18*scale, p.onAccent
+				left, knob = left+18, p.onAccent
 			}
 			return core.Style{
-				Position: core.Absolute, Top: core.Pt(3 * scale), Left: core.Pt(left),
-				Width: core.Pt(16 * scale), Height: core.Pt(16 * scale), CornerRadius: 8 * scale,
+				Position: core.Absolute, Top: core.Pt(3), Left: core.Pt(left),
+				Width: core.Pt(16), Height: core.Pt(16), CornerRadius: 8,
 				Background: knob, Shadows: shadowControl(p),
 				Transition: core.Transition{Duration: 160 * time.Millisecond},
 			}
@@ -240,7 +235,7 @@ func (s onOff) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// Badge kinds: plain, outlined in ink, and the three states.
+// Badge kinds: plain, in the accent, and the three states.
 const (
 	tagPlain   = ""
 	tagPrimary = "primary"
@@ -255,10 +250,10 @@ func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) 
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			s := core.Style{Padding: core.Edges{Top: 2, Bottom: 2, Left: 7, Right: 7}, CornerRadius: radiusSm,
-				BorderWidth: 1, BorderColor: p.inset, Background: p.inset, AlignSelf: core.AlignCenter, FlexShrink: core.Shrink(0)}
+				BorderWidth: 1, BorderColor: p.hair, Background: p.inset, AlignSelf: core.AlignCenter, FlexShrink: core.Shrink(0)}
 			switch kind() {
 			case tagPrimary:
-				s.Background, s.BorderColor = p.surface, p.hairFirm
+				s.Background, s.BorderColor = p.tint, p.tintBorder
 			case tagLive:
 				s.Background, s.BorderColor = p.liveBg, p.liveBorder
 			case tagDown:
@@ -273,7 +268,7 @@ func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) 
 			c := p.dim
 			switch kind() {
 			case tagPrimary:
-				c = p.ink
+				c = p.accent
 			case tagLive:
 				c = p.live
 			case tagDown:
@@ -315,13 +310,6 @@ func paneHeader(cx *core.Scope, title, sub func() string) core.Node {
 			return core.Style{FontSize: 13, Color: p.dim, MaxWidth: core.Pt(620)}
 		}),
 	}}
-}
-
-// sectionLabel is the small heading over a list.
-func sectionLabel(cx *core.Scope, text func() string) core.Text {
-	return label(cx, text, func(p palette) core.Style {
-		return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p.ink}
-	})
 }
 
 // field is a text field.
@@ -427,7 +415,7 @@ func banner(cx *core.Scope, kind string, when func() bool, text func() string) c
 			case "danger":
 				bg, border = p.downBg, p.downBorder
 			case "info":
-				bg, border = p.surface, p.hairFirm
+				bg, border = p.tint, p.tintBorder
 			}
 			return core.Style{Padding: core.Edges{Top: 10, Bottom: 10, Left: 14, Right: 14}, CornerRadius: radius,
 				Background: bg, BorderWidth: 1, BorderColor: border}
@@ -437,7 +425,7 @@ func banner(cx *core.Scope, kind string, when func() bool, text func() string) c
 			case "danger":
 				c = p.down
 			case "info":
-				c = p.ink
+				c = p.accent
 			}
 			return core.Style{FontSize: 12.5, Color: c}
 		})}}
@@ -462,7 +450,7 @@ func checkRow(cx *core.Scope, title, hint func() string, control core.Node) core
 		p := pal(cx)
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
 			Padding: core.Edges{Top: 10, Bottom: 10, Left: 14, Right: 14}, Background: p.inset,
-			CornerRadius: radius}
+			CornerRadius: radius, BorderWidth: 1, BorderColor: p.hair}
 	}, Children: []core.Node{
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 2}, Children: []core.Node{
 			label(cx, title, inkText(13, core.FontWeightMedium)),
@@ -515,11 +503,4 @@ func modal(cx *core.Scope, open func() bool, width core.Points, testID string, c
 // modalTitle is a modal's heading.
 func modalTitle(cx *core.Scope, text func() string) core.Text {
 	return label(cx, text, inkText(16, core.FontWeightSemibold))
-}
-
-// smallLabel is the label over a field in a modal's form.
-func smallLabel(cx *core.Scope, text func() string) core.Text {
-	return label(cx, text, func(p palette) core.Style {
-		return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p.dim}
-	})
 }

@@ -1,6 +1,6 @@
 // Command vpn-gateway is the desktop client. It brings up one TUN interface
 // (or a local proxy port) and routes traffic by rule: to the enterprise
-// gateway's tunnels first, then to proxy nodes, and directly otherwise.
+// gateway's tunnels, and directly otherwise.
 package main
 
 import (
@@ -17,6 +17,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
+	"github.com/vpn-gateway/vpn-gateway/internal/client/engine"
 	"github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
 )
@@ -38,8 +39,8 @@ func openBrowser(link string, log *slog.Logger) {
 	}
 }
 
-const usage = `vpn-gateway is a sing-box client that can also route traffic to
-several VPNs at once through an enterprise gateway.
+const usage = `vpn-gateway routes traffic to several VPNs at once through an
+enterprise gateway.
 
 Usage:
   vpn-gateway [-config path] <command>
@@ -105,14 +106,17 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 		return printCheck(cfg)
 	}
 
-	session := client.NewSession(configPath, log)
+	session := client.NewSession(configPath, engine.Build, log)
 	defer session.Close()
 
 	// Connect immediately for one-shot commands or headless runs (without UI).
 	// When running with UI enabled (desktop application / background service),
 	// start in idle state and wait for the user to manually initiate the connection.
 	if command != "run" || !cfg.UI.Enabled {
-		if err := session.Connect(ctx); err != nil {
+		// Nobody is at a client that runs without an interface to press
+		// connect again when its server, or the network, comes up later.
+		err := session.Connect(ctx)
+		if err != nil && (command != "run" || !session.KeepTrying(err)) {
 			return err
 		}
 	}
@@ -131,9 +135,6 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 		return printStatus(c)
 
 	case "auth":
-		if c.API() == nil {
-			return errors.New("the enterprise gateway is not connected; check gateway_disabled, the bundle and who is signed in")
-		}
 		fmt.Println("waiting for tunnels that need a verification code; press ctrl-c to stop")
 		err := client.WatchChallenges(ctx, c.API(), &client.TerminalPrompter{In: os.Stdin, Out: os.Stdout})
 		if errors.Is(err, context.Canceled) {
@@ -185,16 +186,12 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 	}
 }
 
-// printCheck describes a configuration that loaded, the gateway part only
-// when there is one.
+// printCheck describes a configuration that loaded.
 func printCheck(cfg *client.Config) error {
 	fmt.Printf("configuration is valid\n")
-	fmt.Printf("  mode       %s, %d proxy rules\n", cfg.EffectiveMode(), len(cfg.ProxyRules))
-	fmt.Printf("  nodes      %d (%d custom, %d subscriptions)\n",
-		len(cfg.AllNodes()), len(cfg.CustomNodes), len(cfg.Subscriptions))
 	fmt.Printf("  ingress    tun=%t proxy=%t\n", cfg.TUN.Enabled, cfg.Proxy.Enabled)
 
-	if !cfg.GatewayConfigured() {
+	if cfg.Bundle == "" {
 		fmt.Printf("  gateway    not configured\n")
 		return nil
 	}
@@ -206,11 +203,6 @@ func printCheck(cfg *client.Config) error {
 	if err != nil {
 		return err
 	}
-	state := "on"
-	if cfg.GatewayDisabled {
-		state = "switched off"
-	}
-	fmt.Printf("  gateway    %s\n", state)
 	fmt.Printf("  server     %s (sni %s)\n", bundle.Server.Address, bundle.Server.ServerName)
 	fmt.Printf("  api        %s\n", bundle.Server.APIURL)
 	if len(bundle.Tunnels) > 0 {

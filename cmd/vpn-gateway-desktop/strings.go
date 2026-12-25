@@ -9,7 +9,7 @@ import "fmt"
 var trayStrings = map[string]map[string]string{
 	"zh": {
 		"title":       "vpn-gateway",
-		"description": "sing-box 代理客户端与企业网关",
+		"description": "企业网关客户端",
 
 		"open":       "打开控制台",
 		"connect":    "连接",
@@ -17,6 +17,7 @@ var trayStrings = map[string]map[string]string{
 		"quit":       "退出",
 
 		"status.setup":       "尚未配置",
+		"status.signedout":   "尚未登录网关",
 		"status.idle":        "未连接",
 		"status.connecting":  "连接中…",
 		"status.failed":      "连接失败",
@@ -28,6 +29,7 @@ var trayStrings = map[string]map[string]string{
 		"tunnel.down": "离线",
 
 		"tip.setup":       "vpn-gateway — 打开窗口完成配置",
+		"tip.signedout":   "vpn-gateway — 打开窗口登录网关",
 		"tip.idle":        "vpn-gateway — 未连接",
 		"tip.connecting":  "vpn-gateway — 连接中",
 		"tip.failed":      "vpn-gateway — 连接失败",
@@ -62,7 +64,7 @@ var trayStrings = map[string]map[string]string{
 	},
 	"en": {
 		"title":       "vpn-gateway",
-		"description": "A sing-box client with an enterprise gateway",
+		"description": "The enterprise gateway client",
 
 		"open":       "Open console",
 		"connect":    "Connect",
@@ -70,6 +72,7 @@ var trayStrings = map[string]map[string]string{
 		"quit":       "Quit",
 
 		"status.setup":       "Not set up yet",
+		"status.signedout":   "Not logged in to the gateway",
 		"status.idle":        "Not connected",
 		"status.connecting":  "Connecting…",
 		"status.failed":      "Could not connect",
@@ -81,6 +84,7 @@ var trayStrings = map[string]map[string]string{
 		"tunnel.down": "down",
 
 		"tip.setup":       "vpn-gateway — open the window to set it up",
+		"tip.signedout":   "vpn-gateway — open the window to log in to the gateway",
 		"tip.idle":        "vpn-gateway — not connected",
 		"tip.connecting":  "vpn-gateway — connecting",
 		"tip.failed":      "vpn-gateway — could not connect",

@@ -161,9 +161,9 @@ func serviceIcon(cx *core.Scope, name string) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			return core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 10, Background: p.inset,
+			return core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 10, Background: p.tint,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.Shrink(0)}
 		},
-		Children: []core.Node{icon(cx, name, 20, func(p palette) core.Color { return p.ink })},
+		Children: []core.Node{icon(cx, name, 20, func(p palette) core.Color { return p.accent })},
 	}
 }

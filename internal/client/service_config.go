@@ -43,8 +43,8 @@ func PrepareServiceConfig(path string) (*Config, error) {
 	case err == nil:
 	case errors.Is(err, fs.ErrNotExist):
 		// A first run: nothing has been imported yet, and the service still
-		// needs something it can start with. It starts as an ordinary proxy
-		// client and takes a bundle through its interface later.
+		// needs something it can start with. It takes a bundle, or somebody
+		// signing in, through its interface later.
 		cfg = defaultConfig(filepath.Join(filepath.Dir(path), "client.json"))
 		fresh = true
 	default:

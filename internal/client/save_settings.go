@@ -8,12 +8,11 @@ import (
 )
 
 // settingsKeys are the fields the interface owns. Anything else in the file
-// is left exactly as written, comments included.
+// is left exactly as written, comments included -- what a version with proxy
+// nodes of its own kept there among it (see retiredKeys).
 var settingsKeys = []string{
 	"bundle", "tun", "proxy", "dns", "auth", "on_failure",
 	"auto_routes", "auto_domains", "rules", "disabled_auto_rules", "ui", "log_level",
-	"gateway_disabled", "mode", "proxy_rules", "request_log",
-	"subscriptions", "custom_nodes", "selected_node",
 }
 
 // SaveSettings writes a configuration back, replacing only the keys the

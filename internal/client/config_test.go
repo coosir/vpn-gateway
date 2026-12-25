@@ -2,7 +2,6 @@ package client
 
 import (
 	"encoding/json"
-	tun "github.com/sagernet/sing-tun"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -214,13 +213,13 @@ func TestWindowsDefaultsToTheGvisorStack(t *testing.T) {
 	// The Windows build carries gvisor (make windows uses -tags with_gvisor);
 	// a build without it must not default to a stack it cannot start.
 	want := "system"
-	if tun.WithGVisor {
+	if withGVisor {
 		want = "gvisor"
 	}
 	if got := DefaultStack("windows"); got != want {
-		t.Errorf("Windows default stack = %q, want %q (gvisor built in: %t)", got, want, tun.WithGVisor)
+		t.Errorf("Windows default stack = %q, want %q (gvisor built in: %t)", got, want, withGVisor)
 	}
-	if StackAvailable("gvisor") != tun.WithGVisor || !StackAvailable("system") {
+	if StackAvailable("gvisor") != withGVisor || !StackAvailable("system") {
 		t.Error("stack availability does not follow the build")
 	}
 	if got := DefaultStack("darwin"); got != "system" {

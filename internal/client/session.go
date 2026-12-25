@@ -15,41 +15,22 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 )
 
-// Phase is where the routing engine is in its lifecycle.
+// Phase is where the connection to the gateway is in its lifecycle.
 type Phase string
 
 const (
-	// PhaseSetup is no longer entered: an engine with nothing configured
-	// still runs, sending everything direct. It remains so that a page or a
-	// tray built before that still has a name for it.
+	// PhaseSetup means there is no gateway to connect to yet: nobody has
+	// signed in to one and no bundle has been imported.
 	PhaseSetup Phase = "setup"
-	// PhaseIdle means the routing engine is stopped.
-	PhaseIdle       Phase = "idle"
+	// PhaseIdle means there is one, and nothing is running.
+	PhaseIdle Phase = "idle"
+	// PhaseConnecting is a connection being made, or one that was lost being
+	// brought back. LastError then says what it was lost to.
 	PhaseConnecting Phase = "connecting"
 	PhaseConnected  Phase = "connected"
 	// PhaseFailed means connecting was attempted and did not work. LastError
 	// says why.
 	PhaseFailed Phase = "failed"
-)
-
-// GatewayPhase is where the enterprise gateway is. It is separate from the
-// engine's phase because the two fail separately: a gateway server that is
-// down for maintenance is no reason to stop proxying everything else.
-type GatewayPhase string
-
-const (
-	// GatewayUnconfigured means no bundle has been imported.
-	GatewayUnconfigured GatewayPhase = "unconfigured"
-	// GatewayOff means it has been switched off.
-	GatewayOff GatewayPhase = "off"
-	// GatewayIdle means it is switched on and the engine is stopped; it comes
-	// up with the engine.
-	GatewayIdle       GatewayPhase = "idle"
-	GatewayConnecting GatewayPhase = "connecting"
-	GatewayConnected  GatewayPhase = "connected"
-	// GatewayFailed means it could not be brought up. The engine runs
-	// without it, and it is retried unless the credentials were refused.
-	GatewayFailed GatewayPhase = "failed"
 )
 
 // Session owns a client's configuration and its routing engine.
@@ -78,62 +59,60 @@ type Session struct {
 	user     string
 	usedAuth AuthConfig
 
-	// signMu lets one change of who is signed in happen at a time, attachMu one
-	// change to whether the gateway is on the engine, and exchangeMu one write
-	// of login -- a saved password being traded for a token must not land on
-	// top of somebody signing in, or out. They are taken in that order, and
-	// none while s.mu is held.
-	signMu, attachMu, exchangeMu sync.Mutex
-
-	// gwPhase and gwError describe the gateway while the engine runs.
-	gwPhase GatewayPhase
-	gwError string
+	// signMu lets one change of who is signed in happen at a time, and
+	// exchangeMu one write of login -- a saved password being traded for a
+	// token must not land on top of somebody signing in, or out. They are
+	// taken in that order, and neither while s.mu is held.
+	signMu, exchangeMu sync.Mutex
 
 	// cancel stops everything belonging to the current connection.
 	cancel context.CancelFunc
+	// clientToken and clientBundle are what the running client was built with.
+	clientToken  string
+	clientBundle *clientcfg.Bundle
 	// replaced is closed, and replaced with a fresh channel, every time the
-	// gateway's control API changes: a new connection, or the gateway being
-	// attached or detached. It is how a watcher bound to one API learns that
-	// it is no longer the current one.
+	// running client changes. It is how a watcher bound to one connection
+	// learns that it is no longer the current one.
 	replaced chan struct{}
 	// rev counts how many times the configuration has changed. Comparing two
 	// configurations field by field to notice is work; counting is not, and
 	// what reads this only needs to know that they differ.
 	rev uint64
-	// stopRetry ends the loop bringing a lost gateway back, so a person
-	// switching it off is not argued with.
+	// stopRetry ends the loop bringing a lost connection back.
 	stopRetry context.CancelFunc
-	// connecting is set while an engine is being built. The engine is built
-	// outside the lock, so this is what keeps two callers from building two.
-	connecting bool
-	// stopBackground ends the subscription updater.
+	// connecting is open while an engine is being built and nil otherwise.
+	// The engine is built outside the lock, so this is what keeps two callers
+	// from building two.
+	connecting chan struct{}
+	// connectingStops is what stops was when that attempt began, and abort
+	// gives it up.
+	connectingStops uint64
+	abort           context.CancelFunc
+	// stops counts the times somebody asked for the connection to end. An
+	// attempt begun before the last of them is not wanted when it finishes.
+	stops uint64
+	// stopBackground ends what runs for as long as the session does.
 	stopBackground context.CancelFunc
 
-	// newEngine builds and starts the routing engine, with the gateway when
-	// bundle is not nil. It is a field only so a test can stand in for the
-	// steps that need a real server and a real routing engine; nothing in the
-	// product replaces it.
+	// newEngine builds and starts the routing engine. It is a field only so a
+	// test can stand in for the steps that need a real server and a real
+	// routing engine; nothing in the product replaces it.
 	newEngine func(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error)
-	// attach adds the gateway to a running engine. A field for the same
-	// reason as newEngine.
-	attach func(ctx context.Context, c *Client, bundle *clientcfg.Bundle, token string) error
 }
 
-// startEngine is what newEngine is unless a test says otherwise.
-func startEngine(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
-	c, err := New(ctx, cfg, bundle, token, log)
-	if err != nil {
-		return nil, err
+// startWith is what newEngine is unless a test says otherwise.
+func startWith(build BuildEngine) func(context.Context, *Config, *clientcfg.Bundle, string, *slog.Logger) (*Client, error) {
+	return func(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
+		c, err := New(ctx, cfg, bundle, token, build, log)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Start(ctx); err != nil {
+			c.Close()
+			return nil, err
+		}
+		return c, nil
 	}
-	if err := c.Start(ctx); err != nil {
-		c.Close()
-		return nil, err
-	}
-	return c, nil
-}
-
-func attachGateway(ctx context.Context, c *Client, bundle *clientcfg.Bundle, token string) error {
-	return c.AttachGateway(ctx, bundle, token)
 }
 
 // Reconnect backoff. A server coming back from a restart is back in seconds;
@@ -143,16 +122,13 @@ const (
 	reconnectMax = time.Minute
 )
 
-// subscriptionCheck is how often auto-updating subscriptions are looked at.
-const subscriptionCheck = 30 * time.Minute
-
 // SessionStatus is a session's state, as the interface shows it.
 type SessionStatus struct {
 	Phase     Phase     `json:"phase"`
 	Since     time.Time `json:"since"`
 	LastError string    `json:"last_error,omitempty"`
 
-	// Server describes what the imported bundle points at, empty without one.
+	// Server describes what the bundle points at, empty without one.
 	Server     string `json:"server,omitempty"`
 	ServerName string `json:"server_name,omitempty"`
 	// TunnelCount is how many tunnels the gateway has.
@@ -168,13 +144,10 @@ type SessionStatus struct {
 	Rev uint64 `json:"-"`
 }
 
-// GatewayStatus is the enterprise gateway's part of the status.
+// GatewayStatus is which gateway this is and who is signed in to it.
 type GatewayStatus struct {
-	Phase      GatewayPhase `json:"phase"`
-	Configured bool         `json:"configured"`
-	Enabled    bool         `json:"enabled"`
-	LastError  string       `json:"last_error,omitempty"`
-
+	// Configured is whether there is a gateway to sign in to.
+	Configured bool `json:"configured"`
 	// APIURL is where the gateway is signed in to, SignedIn whether somebody
 	// is, and Username who, once the server has said.
 	APIURL   string `json:"api_url,omitempty"`
@@ -184,22 +157,20 @@ type GatewayStatus struct {
 
 // NewSession loads whatever configuration exists. A missing or incomplete one
 // is not an error: the session starts with defaults and the interface asks
-// for what is missing.
-func NewSession(configPath string, log *slog.Logger) *Session {
+// for what is missing. build makes the routing engine of each connection.
+func NewSession(configPath string, build BuildEngine, log *slog.Logger) *Session {
 	s := &Session{
 		configPath: configPath,
 		bundlePath: filepath.Join(filepath.Dir(configPath), "client.json"),
 		log:        log,
-		phase:      PhaseIdle,
 		since:      time.Now(),
 		replaced:   make(chan struct{}),
-		newEngine:  startEngine,
-		attach:     attachGateway,
+		newEngine:  startWith(build),
 	}
 	s.load()
+	s.phase = s.restPhase()
 	ctx, cancel := context.WithCancel(context.Background())
 	s.stopBackground = cancel
-	go s.updateSubscriptions(ctx)
 	go s.whoami(ctx)
 	return s
 }
@@ -214,7 +185,6 @@ func (s *Session) load() {
 	if err != nil {
 		cfg = defaultConfig(s.bundlePath)
 	}
-	cfg.RuleSetDir = filepath.Join(filepath.Dir(s.configPath), "rule-sets")
 	s.cfg = cfg
 	if cfg.Bundle != "" {
 		s.bundlePath = cfg.Bundle
@@ -247,21 +217,13 @@ func defaultConfig(bundlePath string) *Config {
 	return cfg
 }
 
-// Reload re-reads the configuration and the bundle from disk.
-//
-// The background service edits the same file this session was loaded from, so
-// once it has been running, what is on disk is newer than what is in memory.
-// This is how a session that has just been handed the engine back catches up.
-// A connected session is left alone: rereading under a running engine would
-// describe a configuration it is not using.
-func (s *Session) Reload() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.client != nil {
-		return
+// restPhase is the phase of a session with nothing running. The caller holds
+// s.mu, or has s to itself.
+func (s *Session) restPhase() Phase {
+	if s.bundle == nil {
+		return PhaseSetup
 	}
-	s.setPhase(PhaseIdle, nil)
-	s.load()
+	return PhaseIdle
 }
 
 // Status reports where the session is.
@@ -275,16 +237,9 @@ func (s *Session) Status() SessionStatus {
 		LastError:  s.lastError,
 		ConfigPath: s.configPath,
 		Rev:        s.rev,
-		Gateway: GatewayStatus{
-			Phase:      s.gatewayPhase(),
-			Configured: s.bundle != nil,
-			Enabled:    s.bundle != nil && !s.cfg.GatewayDisabled,
-		},
+		Gateway:    GatewayStatus{Configured: s.bundle != nil},
 	}
-	if st.Gateway.Phase == GatewayFailed || st.Gateway.Phase == GatewayConnecting {
-		st.Gateway.LastError = s.gwError
-	}
-	if s.client != nil && s.client.GatewayAttached() {
+	if s.client != nil {
 		st.TunnelCount = len(s.client.Tunnels())
 	} else if s.bundle != nil {
 		st.TunnelCount = len(s.bundle.Tunnels)
@@ -304,21 +259,6 @@ func (s *Session) Status() SessionStatus {
 	return st
 }
 
-// gatewayPhase is the gateway's phase as shown. The caller holds s.mu.
-func (s *Session) gatewayPhase() GatewayPhase {
-	switch {
-	case s.bundle == nil:
-		return GatewayUnconfigured
-	case s.cfg.GatewayDisabled:
-		return GatewayOff
-	case s.client == nil:
-		return GatewayIdle
-	case s.gwPhase == "":
-		return GatewayConnecting
-	}
-	return s.gwPhase
-}
-
 // Settings returns the configuration in effect.
 func (s *Session) Settings() *Config {
 	s.mu.RLock()
@@ -333,8 +273,9 @@ func (s *Session) Client() *Client {
 	return s.client
 }
 
-// CurrentAPI returns the gateway's control API, or nil when the gateway is
-// not attached, together with a channel closed when that changes.
+// CurrentAPI returns the control API of the running connection, or nil when
+// nothing is connected, together with a channel closed when that connection is
+// replaced.
 //
 // Both come from the same read because a watcher that took them separately
 // could bind to one API and then wait on another one's signal, which is
@@ -348,31 +289,28 @@ func (s *Session) CurrentAPI() (*API, <-chan struct{}) {
 	return s.client.API(), s.replaced
 }
 
-// announce tells anything holding the gateway's API that it has changed. The
-// caller holds s.mu.
+// setClient installs the running client, or none, and announces the change.
+// The caller holds s.mu.
 //
 // Signing in again replaces the session token, so anything holding the old API
 // may be holding a dead credential. Announcing the change is what lets those
 // callers rebind instead of retrying against a session the server has already
 // forgotten.
-func (s *Session) announce() {
-	close(s.replaced)
-	s.replaced = make(chan struct{})
-}
-
-// setClient installs the running client and announces the change. The caller
-// holds s.mu.
 func (s *Session) setClient(c *Client, cancel context.CancelFunc) {
 	s.cancel = cancel
 	if s.client == c {
 		return
 	}
 	s.client = c
-	s.announce()
+	if c == nil {
+		s.clientToken, s.clientBundle = "", nil
+	}
+	close(s.replaced)
+	s.replaced = make(chan struct{})
 }
 
 // ImportBundle accepts a server bundle, writes it beside the configuration,
-// and attaches the gateway to a running engine.
+// and moves a running connection onto it.
 //
 // It is validated before anything is written: a bundle that cannot be parsed
 // would otherwise replace a working one and leave nothing to connect with.
@@ -389,7 +327,6 @@ func (s *Session) ImportBundle(raw []byte) error {
 	defer s.signMu.Unlock()
 	s.mu.RLock()
 	previous, login := s.bundle, s.login
-	idle := s.client != nil && !s.client.GatewayAttached()
 	s.mu.RUnlock()
 	if err := s.installBundle(raw, &bundle); err != nil {
 		return err
@@ -403,11 +340,11 @@ func (s *Session) ImportBundle(raw []byte) error {
 		s.forgetPassword()
 		s.exchangeMu.Unlock()
 	}
-	if previous == nil || idle || !reflect.DeepEqual(*previous, bundle) {
+	if previous != nil && !reflect.DeepEqual(*previous, bundle) {
 		if !moved {
 			login = savedLogin{}
 		}
-		s.restartGateway(login)
+		s.reconnect(login)
 	}
 	return nil
 }
@@ -433,106 +370,112 @@ func (s *Session) installBundle(raw []byte, bundle *clientcfg.Bundle) error {
 	next.Bundle = path
 	s.cfg = next
 	s.rev++
+	if s.phase == PhaseSetup {
+		s.setPhase(PhaseIdle, nil)
+	}
 	s.mu.Unlock()
 	return s.save()
 }
 
-// Connect starts the routing engine, with the enterprise gateway when it is
-// switched on.
-//
-// A gateway that cannot be brought up does not stop the engine: it starts
-// without the gateway, which is retried on its own.
+// Connect signs in to the gateway with the saved session and starts the
+// routing engine.
 func (s *Session) Connect(ctx context.Context) error {
-	s.mu.Lock()
-	if s.client != nil {
-		s.mu.Unlock()
-		return errors.New("already connected")
-	}
-	// Building the engine happens outside the lock, so without this a second
-	// caller arriving while the first is still working would see nothing
-	// connected and build one of its own. Two of them fight over the same
-	// interface and the same routing table, and only one can win.
-	if s.connecting {
-		s.mu.Unlock()
-		return errors.New("already connecting")
-	}
-	cfg := s.cfg
-	var bundle *clientcfg.Bundle
-	if cfg.GatewayWanted() && s.bundle != nil {
-		bundle = s.bundle
-	}
-	s.connecting = true
-	s.setPhase(PhaseConnecting, nil)
-	s.gwPhase, s.gwError = "", ""
-	s.mu.Unlock()
-
-	defer func() {
+	for {
 		s.mu.Lock()
-		s.connecting = false
+		stops, building := s.stops, s.connecting
+		if building == nil {
+			s.endRetry()
+			s.mu.Unlock()
+			return s.connect(ctx, stops)
+		}
+		overtaken := s.connectingStops != stops
 		s.mu.Unlock()
-	}()
+		if !overtaken {
+			return errors.New("already connecting")
+		}
+		// An attempt somebody disconnected from, on its way out.
+		select {
+		case <-building:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
 
+// errStopped ends an attempt that somebody disconnecting has overtaken.
+var errStopped = errors.New("disconnected before the connection was made")
+
+// connect makes one attempt, unless the connection was asked to end since
+// stops was read.
+func (s *Session) connect(ctx context.Context, stops uint64) error {
+	s.mu.Lock()
+	var err error
+	switch {
+	case s.stops != stops:
+		err = errStopped
+	case s.client != nil:
+		err = errors.New("already connected")
+	case s.connecting != nil:
+		// Two engines fight over the same interface and the same routing
+		// table, and only one can win.
+		err = errors.New("already connecting")
+	case s.bundle == nil:
+		err = errors.New("no gateway has been set up yet: sign in to one, or import the client.json it issues")
+	}
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	cfg, bundle := s.cfg, s.bundle
 	// The engine outlives this call, so it gets a context of its own rather
 	// than the request's.
 	runCtx, cancel := context.WithCancel(context.Background())
-
-	var c *Client
-	var err, gwErr error
-	var token string
-	if bundle != nil {
-		token, gwErr = s.gatewayToken(ctx, bundle)
-	}
-	if gwErr == nil {
-		c, err = s.newEngine(runCtx, cfg, bundle, token, s.log)
-		var gatewayErr *GatewayError
-		if err != nil && bundle != nil && errors.As(err, &gatewayErr) {
-			gwErr = err
-		}
-	}
-	if gwErr != nil {
-		s.log.Warn("the enterprise gateway could not be brought up; starting without it", "error", gwErr)
-		if errors.Is(gwErr, ErrUnauthorized) {
-			gwErr = s.refused(token, gwErr)
-		}
-		c, err = s.newEngine(runCtx, cfg, nil, "", s.log)
-	}
-	if err != nil {
-		cancel()
-		s.fail(err)
-		return err
-	}
-
-	s.mu.Lock()
-	s.setClient(c, cancel)
-	s.setPhase(PhaseConnected, nil)
-	switch {
-	case bundle == nil:
-		s.gwPhase = ""
-	case gwErr != nil:
-		s.setGateway(GatewayFailed, gwErr)
-	default:
-		s.setGateway(GatewayConnected, nil)
+	ctx, abort := context.WithCancel(ctx)
+	defer abort()
+	done := make(chan struct{})
+	s.connecting, s.connectingStops = done, stops
+	s.abort = func() { abort(); cancel() }
+	if s.phase != PhaseConnecting {
+		s.setPhase(PhaseConnecting, nil)
 	}
 	s.mu.Unlock()
 
-	if bundle != nil && gwErr == nil {
-		s.followGateway(c, token)
+	var c *Client
+	token, err := s.gatewayToken(ctx, bundle)
+	if err == nil {
+		c, err = s.newEngine(runCtx, cfg, bundle, token, s.log)
 	}
-	if gwErr != nil && !gatewayHopeless(gwErr) {
-		s.retryGateway(gwErr)
-	}
-	// Somebody may have signed in, or changed the server, while the engine was
-	// being built with what was known before that. There was no engine then to
-	// put it on, so it is done now.
-	s.mu.RLock()
-	now := s.tokenFor(s.bundle)
-	stale := s.client == c && now != "" && (now != token || s.bundle != bundle)
-	s.mu.RUnlock()
-	if stale {
-		s.restartGateway(savedLogin{})
+	if errors.Is(err, ErrUnauthorized) {
+		err = s.refused(token, err)
 	}
 
-	s.log.Info("connected", "gateway", bundle != nil && gwErr == nil)
+	s.mu.Lock()
+	s.connecting, s.abort = nil, nil
+	close(done)
+	if s.stops != stops {
+		s.mu.Unlock()
+		cancel()
+		c.Close()
+		return errStopped
+	}
+	if err != nil {
+		s.setPhase(PhaseFailed, err)
+		s.mu.Unlock()
+		cancel()
+		s.log.Error("could not connect", "error", err)
+		return err
+	}
+	s.setClient(c, cancel)
+	s.clientToken, s.clientBundle = token, bundle
+	s.setPhase(PhaseConnected, nil)
+	s.mu.Unlock()
+
+	if api := c.API(); api != nil {
+		s.learnUser(token, api.Username)
+	}
+	c.SetOnAuthFailed(func(err error) { s.lost(c, token, err) })
+	c.StartWatch()
+	s.log.Info("connected", "tunnels", len(c.Tunnels()))
 	return nil
 }
 
@@ -543,127 +486,99 @@ func (s *Session) refused(token string, err error) error {
 	s.forgetLogin(token)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.tokenFor(s.bundle) != "" || s.cfg.Auth != (AuthConfig{}) {
+	if s.canSignIn() {
 		return errors.New("the server no longer knows this session; signing in again")
 	}
-	if errors.Is(err, ErrUnauthorized) {
-		// Without the request it answered: this is shown to people.
-		return ErrUnauthorized
-	}
-	return err
+	// Without the request it answered: this is shown to people.
+	return ErrUnauthorized
 }
 
-// followGateway keeps an attached gateway in step with its server, and
-// signs out when the server drops the session token belongs to.
-func (s *Session) followGateway(c *Client, token string) {
-	if api := c.API(); api != nil {
-		s.learnUser(token, api.Username)
-	}
-	c.SetOnAuthFailed(func(err error) {
-		s.mu.Lock()
-		if s.client != c {
-			s.mu.Unlock()
-			return
-		}
-		s.announce()
-		s.mu.Unlock()
-		// The session was revoked, its user's password changed, or the
-		// server is one that forgets its sessions when it restarts. With
-		// something else to sign in with that is not a failure to sit in;
-		// without, only a person can put it right.
-		if err = s.refused(token, err); gatewayHopeless(err) {
-			s.log.Warn("the gateway server ended this session; sign in again", "error", err)
-			s.mu.Lock()
-			if s.client == c && s.cfg.GatewayWanted() {
-				s.setGateway(GatewayFailed, err)
-			}
-			s.mu.Unlock()
-			return
-		}
-		s.log.Info("the gateway server dropped this session; signing in again")
-		s.retryGateway(err)
-	})
-	c.StartWatch()
+// canSignIn reports whether there is a session or a password to connect with.
+// The caller holds s.mu.
+func (s *Session) canSignIn() bool {
+	return s.tokenFor(s.bundle) != "" || s.cfg.Auth != (AuthConfig{})
 }
 
-// bringGatewayUp attaches the gateway to the running engine, and keeps
-// trying if that does not work.
-func (s *Session) bringGatewayUp(ctx context.Context) error {
-	err := s.attachOnce(ctx)
-	if err != nil && !gatewayHopeless(err) && !errors.Is(err, errGatewayNotWanted) {
-		s.retryGateway(err)
+// lost ends the connection c is, whose session the server has dropped: it was
+// revoked, its user's password changed, or the server is one that forgets its
+// sessions when it restarts. With something else to sign in with that is not
+// a failure to sit in; without, only a person can put it right.
+func (s *Session) lost(c *Client, token string, err error) {
+	err = s.refused(token, err)
+	s.mu.RLock()
+	stops := s.stops
+	s.mu.RUnlock()
+	phase := PhaseConnecting
+	if hopeless(err) {
+		phase = PhaseFailed
 	}
-	return err
+	if !s.drop(c, phase, err) {
+		return
+	}
+	if phase == PhaseFailed {
+		s.log.Warn("the gateway server ended this session; sign in again", "error", err)
+		return
+	}
+	s.log.Info("the gateway server dropped this session; reconnecting")
+	s.retry(err, stops)
 }
 
-// errGatewayNotWanted ends an attempt the situation has overtaken: the engine
-// stopped, or the gateway was switched off, while it was being made.
-var errGatewayNotWanted = errors.New("the gateway is no longer wanted")
-
-// attachOnce makes one attempt to attach the gateway.
-func (s *Session) attachOnce(ctx context.Context) error {
-	s.attachMu.Lock()
-	defer s.attachMu.Unlock()
+// drop takes c down if it is still the running client, leaving the session in
+// phase, and reports whether it was.
+func (s *Session) drop(c *Client, phase Phase, reason error) bool {
 	s.mu.Lock()
-	c, bundle := s.client, s.bundle
-	if c == nil || bundle == nil || !s.cfg.GatewayWanted() {
+	if c == nil || s.client != c {
 		s.mu.Unlock()
-		return errGatewayNotWanted
+		return false
 	}
-	if c.GatewayAttached() {
-		s.mu.Unlock()
-		return nil
-	}
-	s.setGateway(GatewayConnecting, nil)
+	cancel := s.cancel
+	s.setClient(nil, nil)
+	s.setPhase(phase, reason)
 	s.mu.Unlock()
-
-	token, err := s.gatewayToken(ctx, bundle)
-	if err == nil {
-		err = s.attach(ctx, c, bundle, token)
+	if cancel != nil {
+		cancel()
 	}
-	if errors.Is(err, ErrUnauthorized) {
-		err = s.refused(token, err)
+	// Closing tears down the interface and the routes pointing at it;
+	// leaving them behind would take the machine offline.
+	if err := c.Close(); err != nil {
+		s.log.Warn("could not close the routing engine cleanly", "error", err)
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.client != c || !s.cfg.GatewayWanted() {
-		// Overtaken while the attempt was out. An attachment that landed on
-		// an engine nobody wants it on is taken off again.
-		if err == nil {
-			go c.DetachGateway()
-		}
-		return errGatewayNotWanted
-	}
-	if err != nil {
-		s.setGateway(GatewayFailed, err)
-		return err
-	}
-	s.setGateway(GatewayConnected, nil)
-	s.announce()
-	go s.followGateway(c, token)
-	return nil
+	return true
 }
 
-// retryGateway brings a gateway that could not be attached, or was lost,
-// back -- until it is back, the person switches it off or disconnects, or
-// the credentials themselves are refused.
+// KeepTrying goes on trying to connect after an attempt that failed with err,
+// and reports whether that is worth doing. It is for a client nobody is
+// sitting at, started before the network was.
+func (s *Session) KeepTrying(err error) bool {
+	s.mu.RLock()
+	stops, setUp := s.stops, s.bundle != nil
+	s.mu.RUnlock()
+	if err == nil || !setUp || hopeless(err) {
+		return false
+	}
+	s.retry(err, stops)
+	return true
+}
+
+// retry brings a connection that was lost back -- until it is back, the
+// person asks for something else, or the credentials themselves are refused.
 //
-// It exists because losing the gateway is usually nobody's decision: the
+// It exists because losing the connection is usually nobody's decision: the
 // server was upgraded, the network went away. Leaving it down until somebody
 // notices makes a restart that takes seconds into an outage that lasts until
 // the next time a person looks.
-func (s *Session) retryGateway(reason error) {
+func (s *Session) retry(reason error, stops uint64) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	s.mu.Lock()
-	if s.stopRetry != nil {
-		s.stopRetry() // only one of these at a time
+	if s.stops != stops || s.client != nil {
+		s.mu.Unlock()
+		cancel()
+		return
 	}
+	s.endRetry() // only one of these at a time
 	s.stopRetry = cancel
-	if s.client != nil {
-		s.setGateway(GatewayConnecting, reason)
-	}
+	s.setPhase(PhaseConnecting, reason)
 	s.mu.Unlock()
 
 	go func() {
@@ -678,31 +593,31 @@ func (s *Session) retryGateway(reason error) {
 			if ctx.Err() != nil {
 				return
 			}
-			err := s.attachOnce(ctx)
+			err := s.connect(ctx, stops)
 			if err == nil {
-				s.log.Info("the enterprise gateway is back")
-				return
-			}
-			if ctx.Err() != nil || errors.Is(err, errGatewayNotWanted) {
+				s.log.Info("reconnected")
 				return
 			}
 			// A password the server does not accept will not start working
 			// however many times it is sent, and every attempt is one more
 			// against an account that may lock.
-			if gatewayHopeless(err) {
-				s.log.Error("not retrying the gateway until the credentials change", "error", err)
+			if hopeless(err) {
 				return
 			}
 			s.mu.Lock()
-			s.setGateway(GatewayConnecting, err)
+			if ctx.Err() != nil || s.stops != stops || s.client != nil {
+				s.mu.Unlock()
+				return
+			}
+			s.setPhase(PhaseConnecting, err)
 			s.mu.Unlock()
-			s.log.Warn("could not bring the gateway back; trying again", "error", err, "in", backoff)
+			s.log.Warn("could not reconnect; trying again", "error", err, "in", backoff)
 			backoff = min(backoff*2, reconnectMax)
 		}
 	}()
 }
 
-// endRetry stops any loop bringing the gateway back. The caller holds s.mu.
+// endRetry stops any loop bringing the connection back. The caller holds s.mu.
 func (s *Session) endRetry() {
 	if s.stopRetry != nil {
 		s.stopRetry()
@@ -710,72 +625,24 @@ func (s *Session) endRetry() {
 	}
 }
 
-// SetGatewayEnabled switches the enterprise gateway on or off and remembers
-// the choice.
-//
-// Switching it on with the engine stopped starts the engine: one switch is
-// what gets somebody onto the intranet. Switching it off takes the gateway's
-// tunnels and rules out of a running engine and leaves the rest running.
-func (s *Session) SetGatewayEnabled(ctx context.Context, on bool) error {
-	s.mu.Lock()
-	if on && s.bundle == nil {
-		s.mu.Unlock()
-		return errors.New("no server bundle has been imported yet")
-	}
-	next := s.cfg.Clone()
-	next.GatewayDisabled = !on
-	s.cfg = next
-	s.rev++
-	c := s.client
-	if !on {
-		s.endRetry()
-	}
-	s.mu.Unlock()
-
-	if err := s.save(); err != nil {
-		return err
-	}
-
-	if !on {
-		if c == nil {
-			return nil
-		}
-		err := c.DetachGateway()
-		s.mu.Lock()
-		s.gwPhase, s.gwError = "", ""
-		s.announce()
-		s.mu.Unlock()
-		return err
-	}
-	if c == nil {
-		return s.Connect(ctx)
-	}
-	return s.bringGatewayUp(ctx)
-}
-
 // Disconnect stops the routing engine and puts the system back as it was.
 func (s *Session) Disconnect() error {
 	s.mu.Lock()
 	s.endRetry()
-	c, cancel := s.client, s.cancel
-	s.setClient(nil, nil)
-	s.gwPhase, s.gwError = "", ""
-	if s.phase == PhaseConnected || s.phase == PhaseConnecting {
-		s.setPhase(PhaseIdle, nil)
+	s.stops++
+	if s.abort != nil {
+		s.abort()
 	}
+	c := s.client
+	if c == nil && s.phase != PhaseFailed {
+		s.setPhase(s.restPhase(), nil)
+	}
+	rest := s.restPhase()
 	s.mu.Unlock()
-
-	if cancel != nil {
-		cancel()
+	if s.drop(c, rest, nil) {
+		s.log.Info("disconnected")
 	}
-	if c == nil {
-		return nil
-	}
-	// Closing tears down the interface and the routes pointing at it;
-	// leaving them behind would take the machine offline.
-	err := c.Close()
-	s.log.Info("disconnected")
-	return err
+	return nil
 }
 
 // Apply changes the configuration. A connected session is reconfigured in
@@ -792,10 +659,6 @@ func (s *Session) Apply(ctx context.Context, next *Config) error {
 
 	s.mu.RLock()
 	c := s.client
-	prev := s.cfg
-	if next.RuleSetDir == "" {
-		next.RuleSetDir = prev.RuleSetDir
-	}
 	s.mu.RUnlock()
 
 	if c != nil {
@@ -807,90 +670,8 @@ func (s *Session) Apply(ctx context.Context, next *Config) error {
 	s.mu.Lock()
 	s.cfg = next
 	s.rev++
-	// New credentials are worth one more try at a gateway the old ones could
-	// not bring up.
-	retry := c != nil && next.GatewayWanted() && !c.GatewayAttached() &&
-		s.gwPhase == GatewayFailed && next.Auth != prev.Auth
-	s.mu.Unlock()
-	if err := s.save(); err != nil {
-		return err
-	}
-	if retry {
-		go s.bringGatewayUp(context.Background())
-	}
-	return nil
-}
-
-// Remember records a configuration the running engine already reflects,
-// without rebuilding it. It is for a change made in place -- the proxy group
-// pointed at another node -- that only needs to survive a restart.
-func (s *Session) Remember(next *Config) error {
-	next.applyDefaults()
-	if err := next.Validate(); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	if next.RuleSetDir == "" {
-		next.RuleSetDir = s.cfg.RuleSetDir
-	}
-	s.cfg = next
-	s.rev++
 	s.mu.Unlock()
 	return s.save()
-}
-
-// updateSubscriptions fetches auto-updating subscriptions when they are due,
-// until ctx is cancelled.
-func (s *Session) updateSubscriptions(ctx context.Context) {
-	ticker := time.NewTicker(subscriptionCheck)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		for _, sub := range s.Settings().Subscriptions {
-			if !sub.Due(time.Now()) {
-				continue
-			}
-			if err := s.UpdateSubscription(ctx, sub.ID); err != nil {
-				s.log.Warn("could not update a subscription", "subscription", sub.Name, "error", err)
-			} else {
-				s.log.Info("subscription updated", "subscription", sub.Name)
-			}
-		}
-	}
-}
-
-// UpdateSubscription fetches one subscription again and applies what it now
-// holds. Nodes that are still there keep their IDs, so rules and the
-// selection that name them are not broken by the update.
-func (s *Session) UpdateSubscription(ctx context.Context, id string) error {
-	sub, ok := s.Settings().FindSubscription(id)
-	if !ok {
-		return fmt.Errorf("no subscription %q", id)
-	}
-	fetched, err := FetchSubscription(ctx, sub.URL)
-	if err != nil {
-		return err
-	}
-	next := s.Settings().Clone()
-	for i := range next.Subscriptions {
-		if next.Subscriptions[i].ID != id {
-			continue
-		}
-		KeepIDs(fetched.Nodes, next.Subscriptions[i].Nodes)
-		for j := range fetched.Nodes {
-			fetched.Nodes[j].SubscriptionID = id
-		}
-		next.Subscriptions[i].Nodes = fetched.Nodes
-		next.Subscriptions[i].UpdatedAt = time.Now().Format(time.RFC3339)
-		if fetched.Usage != nil {
-			next.Subscriptions[i].Usage = fetched.Usage
-		}
-	}
-	return s.Apply(ctx, next)
 }
 
 // save writes the configuration back, creating it on first use.
@@ -918,26 +699,6 @@ func (s *Session) setPhase(p Phase, err error) {
 	} else if p != PhaseFailed {
 		s.lastError = ""
 	}
-}
-
-// setGateway records the gateway's phase. The caller holds s.mu.
-func (s *Session) setGateway(p GatewayPhase, err error) {
-	s.gwPhase = p
-	if errors.Is(err, ErrNoCredentials) {
-		// Not something that went wrong: SignedIn says it.
-		s.gwError = ""
-	} else if err != nil {
-		s.gwError = err.Error()
-	} else if p != GatewayConnecting {
-		s.gwError = ""
-	}
-}
-
-func (s *Session) fail(err error) {
-	s.mu.Lock()
-	s.setPhase(PhaseFailed, err)
-	s.mu.Unlock()
-	s.log.Error("could not connect", "error", err)
 }
 
 // Close stops everything the session owns.

@@ -9,21 +9,22 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
+	vgui "github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
 
-// homePane is the connection's card, the
-// routing mode, the enterprise gateway and the background service.
+// homePane is the connection's card and the background service.
 func homePane(cx *core.Scope, k *ctl) []core.Node {
 	toggling := core.NewSignal(cx, false)
-	switching := core.NewSignal(cx, false)
-	phase := func() client.Phase { return shownPhase(k.st()) }
+	phase := func() client.Phase { return phaseOf(k.st()) }
 
 	press := func() {
-		switch phase() {
-		case client.PhaseConnected:
+		st := k.st()
+		switch {
+		case mustSignIn(st):
+			k.pane.Set(paneGateway)
+		case canStop(phase(), st.Session.LastError):
 			k.run(toggling, nil, "", func(ctx context.Context, a *api) error { return a.Disconnect(ctx) })
-		case client.PhaseConnecting:
-		default:
+		case phase() != client.PhaseConnecting:
 			k.run(toggling, nil, "", func(ctx context.Context, a *api) error { return a.Connect(ctx) })
 		}
 	}
@@ -35,14 +36,12 @@ func homePane(cx *core.Scope, k *ctl) []core.Node {
 	return []core.Node{
 		offline,
 		heroCard(cx, k, phase, toggling, press),
-		modeSection(cx, k),
-		gatewayCard(cx, k, switching, true),
 		serviceBanner(cx, k),
 	}
 }
 
-// heroCard is the connection: its state, the button that changes it, and the
-// four facts under them.
+// heroCard is the connection: its state, the button that changes it, and how
+// traffic gets in and which tunnels carry it.
 func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.Signal[bool], press func()) core.Node {
 	t := k.t
 	orb := core.View{
@@ -68,7 +67,13 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 
 	sub := func() string {
 		switch phase() {
+		case client.PhaseSetup:
+			return t("home.phaseSetupSub")
 		case client.PhaseConnecting:
+			// Tried again and again: why it was lost says more.
+			if e := k.st().Session.LastError; e != "" {
+				return e
+			}
 			return t("home.phaseConnectingSub")
 		case client.PhaseConnected:
 			return t("home.phaseConnectedSub")
@@ -78,22 +83,27 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 			}
 			return t("home.phaseFailedSub")
 		}
+		if mustSignIn(k.st()) {
+			return t("home.phaseSignedOutSub")
+		}
 		return t("home.phaseIdleSub")
 	}
 
+	stops := func() bool { return canStop(phase(), k.st().Session.LastError) }
+	text := func() string { return masterText(t, k.st(), toggling.Get()) }
 	masterInk := func(p palette) core.Color {
-		switch phase() {
-		case client.PhaseConnecting:
-			return p.dim
-		case client.PhaseConnected:
+		switch {
+		case stops():
 			return p.down
+		case phase() == client.PhaseConnecting:
+			return p.dim
 		}
 		return p.onAccent
 	}
 	master := core.View{
 		Role: core.RoleButton, TestID: "home-toggle",
-		LabelFunc: func() string { return masterText(t, phase(), toggling.Get()) },
-		Disabled:  func() bool { return phase() == client.PhaseConnecting || toggling.Get() },
+		LabelFunc: text,
+		Disabled:  func() bool { return (phase() == client.PhaseConnecting && !stops()) || toggling.Get() },
 		Focusable: func() bool { return true },
 		OnPress: func(core.PressEvent) {
 			if !toggling.GetUntracked() {
@@ -107,22 +117,22 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 				BorderWidth: 1, BorderColor: p.accent, Background: p.accent, Shadows: shadowControl(p), Cursor: core.CursorPointer,
 				Active: &core.Style{Background: p.accentPressed, BorderColor: p.accentPressed}, FocusVisible: focusRing(p),
 			}
-			switch phase() {
-			case client.PhaseConnecting:
-				s.Background, s.BorderColor, s.Shadows = p.inset, p.hair, nil
-				s.Active, s.Cursor = nil, core.CursorWait
-			case client.PhaseConnected:
+			switch {
+			case stops():
 				// Connecting is what the page is for; disconnecting is there
 				// when it is wanted.
-				s.Background, s.BorderColor = p.surface, p.hairFirm
+				s.Background, s.BorderColor = p.downBg, p.downBorder
 				s.Active = &core.Style{Background: p.pressed}
+			case phase() == client.PhaseConnecting:
+				s.Background, s.BorderColor, s.Shadows = p.inset, p.hair, nil
+				s.Active, s.Cursor = nil, core.CursorWait
 			}
 			return s
 		},
 		Children: []core.Node{
 			core.Icon{
 				SVGFunc: func() *core.SVG {
-					if phase() == client.PhaseConnecting || phase() == client.PhaseFailed {
+					if !stops() && !mustSignIn(k.st()) && (phase() == client.PhaseConnecting || phase() == client.PhaseFailed) {
 						return webIcon("spin")
 					}
 					return webIcon("power")
@@ -131,7 +141,7 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 					return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: masterInk(pal(cx))}
 				},
 			},
-			label(cx, func() string { return masterText(t, phase(), toggling.Get()) }, func(p palette) core.Style {
+			label(cx, text, func(p palette) core.Style {
 				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: masterInk(p)}
 			}),
 		},
@@ -145,12 +155,13 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 			oneLine(label(cx, value, inkText(14, core.FontWeightSemibold))),
 		}}
 	}
-	mode := func() string { return modeOf(k) }
 
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			s := cardStyle(p)
+			s.BorderColor = p.tintBorder
+			s.Gradients = []core.Gradient{{Angle: 145, Stops: []core.ColorStop{{Color: p.surface}, {Color: p.tint}}}}
 			s.Padding, s.Gap = core.Edges{Top: 22, Bottom: 22, Left: 24, Right: 24}, 20
 			return s
 		},
@@ -172,7 +183,6 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 						Padding: core.Edges{Top: 18}, Borders: core.Edges{Top: 1}, BorderColor: p.hair}
 				},
 				Children: []core.Node{
-					stat("home.statMode", func() string { return t("mode." + mode()) }),
 					stat("home.statIngress", func() string {
 						c := k.st().Client
 						switch {
@@ -183,23 +193,9 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 						}
 						return t("bar.none")
 					}),
-					stat("home.statProxy", func() string {
-						if mode() == client.ModeDirect {
-							return t("mode.direct")
-						}
-						return proxyLabel(t, k.st())
-					}),
-					stat("home.statGateway", func() string {
-						st := k.st()
-						switch g := gatewayPhase(st.Session.Gateway); g {
-						case "unconfigured", "off":
-							return t("home.statGatewayOff")
-						case "connected":
-							up, wanted := tunnelsUp(st)
-							return strconv.Itoa(up) + " / " + strconv.Itoa(wanted)
-						default:
-							return t("gw." + g)
-						}
+					stat("home.statTunnels", func() string {
+						up, wanted := tunnelsUp(k.st())
+						return strconv.Itoa(up) + " / " + strconv.Itoa(wanted)
 					}),
 				},
 			},
@@ -207,222 +203,24 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 	}
 }
 
-// modeOf is the routing mode, rule when the service has not said.
-func modeOf(k *ctl) string {
-	if m := k.st().Mode; m != "" {
-		return m
-	}
-	return client.ModeRule
-}
-
-func masterText(t func(string, ...any) string, phase client.Phase, busy bool) string {
+func masterText(t func(string, ...any) string, st vgui.State, busy bool) string {
+	p := phaseOf(st)
+	stops := canStop(p, st.Session.LastError)
 	switch {
-	case phase == client.PhaseConnected && busy:
+	case stops && busy:
 		return t("home.disconnecting")
-	case phase == client.PhaseConnected:
+	case stops:
 		return t("home.disconnect")
-	case phase == client.PhaseConnecting || busy:
+	case p == client.PhaseConnecting || busy:
 		return t("home.connecting")
-	case phase == client.PhaseFailed:
+	case p == client.PhaseSetup:
+		return t("home.importNow")
+	case mustSignIn(st):
+		return t("home.signIn")
+	case p == client.PhaseFailed:
 		return t("home.retry")
 	}
 	return t("home.connect")
-}
-
-// modeSection is the three mode cards and the proxy bar under them.
-func modeSection(cx *core.Scope, k *ctl) core.Node {
-	t := k.t
-	modeCard := func(mode, iconName string, primaryBadge bool) core.Node {
-		active := func() bool { return modeOf(k) == mode }
-		return core.View{
-			Role: core.RoleRadio, Checked: active, LabelFunc: func() string { return t("mode." + mode) }, TestID: "mode-" + mode,
-			Focusable: func() bool { return true },
-			OnPress: func(core.PressEvent) {
-				if active() {
-					return
-				}
-				k.run(nil, nil, "", func(ctx context.Context, a *api) error { return a.SetMode(ctx, mode) })
-			},
-			StyleFunc: func() core.Style {
-				p := pal(cx)
-				s := core.Style{Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
-					Padding: core.Edges{Top: 16, Bottom: 16, Left: 16, Right: 16}, Gap: 8, Cursor: core.CursorPointer,
-					Shadows: shadowSm(p), Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
-				if active() {
-					s.BorderColor, s.Active = p.accent, nil
-					s.Shadows = []core.BoxShadow{core.Ring(1, p.accent)}
-				}
-				return s
-			},
-			Children: []core.Node{
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween}, Children: []core.Node{
-					core.View{
-						StyleFunc: func() core.Style {
-							p := pal(cx)
-							bg := p.inset
-							if active() {
-								bg = p.accent
-							}
-							return core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: radius, Background: bg,
-								AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
-						},
-						Children: []core.Node{core.Icon{SVG: webIcon(iconName), StyleFunc: func() core.Style {
-							p := pal(cx)
-							c := p.dim
-							if active() {
-								c = p.onAccent
-							}
-							return core.Style{Width: core.Pt(18), Height: core.Pt(18), Color: c}
-						}}},
-					},
-					badge(cx, func() string { return t("mode." + mode + "Badge") }, func() string {
-						if primaryBadge {
-							return tagPrimary
-						}
-						return tagPlain
-					}, false),
-				}},
-				label(cx, func() string { return t("mode." + mode) }, inkText(14, core.FontWeightSemibold)),
-				label(cx, func() string { return t("mode." + mode + "Desc") }, func(p palette) core.Style {
-					return core.Style{FontSize: 12, Color: p.dim, LineHeightMultiple: 1.45}
-				}),
-			},
-		}
-	}
-
-	return column(12,
-		column(2,
-			cardTitle(cx, func() string { return t("home.modeSelectTitle") }),
-			label(cx, func() string { return t("home.modeSelectSub") }, dimText(12)),
-		),
-		core.View{StyleFunc: func() core.Style {
-			cols := core.GridTracks("repeat(3, 1fr)")
-			if k.narrow() {
-				cols = "1fr"
-			}
-			return core.Style{Display: core.DisplayGrid, GridTemplateColumns: cols, Gap: 14, Margin: core.Edges{Bottom: 8}}
-		},
-			Children: []core.Node{
-				modeCard(client.ModeRule, "mode-rule", true),
-				modeCard(client.ModeGlobal, "mode-global", false),
-				modeCard(client.ModeDirect, "mode-direct", false),
-			}},
-		pickBar(cx, k, true,
-			act{Kind: btnQuiet, Text: func() string { return t("home.manageNodes") }, OnPress: func() { k.pane.Set(paneNodes) }}),
-	)
-}
-
-// pickBar is what the proxy group uses now,
-// and what can be done about it.
-func pickBar(cx *core.Scope, k *ctl, withPing bool, trailing ...core.Node) core.Node {
-	t := k.t
-	children := []core.Node{
-		label(cx, func() string { return t("nodes.activeProxy") }, dimText(12)),
-		label(cx, func() string { return proxyLabel(t, k.st()) }, inkText(13, core.FontWeightSemibold)),
-	}
-	if withPing {
-		children = append(children, core.Show{
-			When: func() bool {
-				n, ok := activeNode(k.st())
-				if !ok {
-					return false
-				}
-				_, has := k.latency.Get()[n.ID]
-				return has
-			},
-			Then: func(cx *core.Scope) core.Node {
-				ms := func() int { n, _ := activeNode(k.st()); return k.latency.Get()[n.ID] }
-				return badge(cx, func() string { return latencyText(t, ms()) }, func() string { return latencyKind(ms()) }, true)
-			},
-		})
-	}
-	children = append(children, spacer())
-	children = append(children, trailing...)
-	return core.View{
-		StyleFunc: func() core.Style {
-			p := pal(cx)
-			return core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 10,
-				Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
-				Padding: core.Edges{Top: 12, Bottom: 12, Left: 16, Right: 16}, Shadows: shadowSm(p)}
-		},
-		Children: children,
-	}
-}
-
-// gatewayCard is the gateway's switch with its state. On the home pane it
-// leads to the gateway pane; on that pane it has the facts under it.
-func gatewayCard(cx *core.Scope, k *ctl, switching *core.Signal[bool], onHome bool) core.Node {
-	t := k.t
-	gw := func() client.GatewayStatus { return k.st().Session.Gateway }
-	phase := func() string { return gatewayPhase(gw()) }
-	titleKey := "gw.switchTitle"
-	var children []core.Node
-	if onHome {
-		titleKey = "gw.title"
-		children = append(children, serviceIcon(cx, "gateway"))
-	}
-	children = append(children,
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
-			row(8,
-				label(cx, func() string { return t(titleKey) }, inkText(14, core.FontWeightSemibold)),
-				badge(cx, func() string { return t("gw." + phase()) }, func() string { return gatewayBadge(phase()) }, false),
-			),
-			label(cx, func() string { return gatewaySub(t, k.st()) }, dimText(12)),
-		}},
-	)
-	if onHome {
-		children = append(children, act{TestID: "home-gw-manage", Text: func() string {
-			switch {
-			case !gw().Configured:
-				return t("gw.importNow")
-			case phase() == "signedOut":
-				return t("gw.signIn")
-			}
-			return t("gw.manage")
-		}, OnPress: func() { k.pane.Set(paneGateway) }})
-	}
-	children = append(children, core.Show{When: func() bool { return gw().Configured }, Then: func(cx *core.Scope) core.Node {
-		return onOff{
-			Big: true, TestID: "gateway-switch", Label: func() string { return t("gw.switchTitle") },
-			Checked: func() bool { return gw().Enabled }, Disabled: switching.Get,
-			OnChange: func(on bool) {
-				k.run(switching, nil, "", func(ctx context.Context, a *api) error { return a.SetGateway(ctx, on) })
-			},
-		}
-	}})
-
-	top := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14}, Children: children}
-	if onHome {
-		return card(cx, top)
-	}
-	fact := func(name string, value func() string) core.Node {
-		return core.Show{When: func() bool { return value() != "" }, Then: func(cx *core.Scope) core.Node {
-			return row(0,
-				label(cx, func() string { return t(name) + ": " }, dimText(12)),
-				label(cx, value, inkText(12, core.FontWeightSemibold)),
-			)
-		}}
-	}
-	facts := core.Show{When: func() bool { return gw().Configured }, Then: func(cx *core.Scope) core.Node {
-		return wrapRow(18,
-			fact("gw.server", func() string {
-				s := k.st().Session
-				if s.ServerName != "" {
-					return s.Server + " (" + s.ServerName + ")"
-				}
-				return s.Server
-			}),
-			fact("gw.tunnelsUp", func() string {
-				st := k.st()
-				if phase() != "connected" {
-					return ""
-				}
-				up, _ := tunnelsUp(st)
-				return strconv.Itoa(up) + " / " + strconv.Itoa(len(st.Tunnels))
-			}),
-		)
-	}}
-	return card(cx, column(12, top, facts))
 }
 
 // serviceBanner is the background service: running, or a version apart from
@@ -507,7 +305,7 @@ func uninstallConfirm(cx *core.Scope, k *ctl, open *core.Signal[bool]) core.Node
 				return core.Style{FontSize: 13, Color: p.dim, LineHeightMultiple: 1.6}
 			}),
 			row(8, spacer(),
-				act{Kind: btnQuiet, Text: func() string { return t("nodes.cancel") }, OnPress: func() { open.Set(false) }},
+				act{Kind: btnQuiet, Text: func() string { return t("cancel") }, OnPress: func() { open.Set(false) }},
 				act{TestID: "uninstall-confirm-yes", Kind: btnDanger, Text: func() string { return t("service.uninstall") },
 					OnPress: func() { open.Set(false); go k.conn.perform(actionUninstall) }},
 			),

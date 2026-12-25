@@ -138,7 +138,7 @@ func (s *signInServer) bundle() []byte {
 // engine that is never started.
 func realGateway(s *Session) {
 	s.newEngine = func(ctx context.Context, cfg *Config, b *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
-		return New(ctx, cfg, b, token, log)
+		return New(ctx, cfg, b, token, nil, log)
 	}
 }
 
@@ -208,12 +208,12 @@ func TestSigningInByAddressSetsTheGatewayUp(t *testing.T) {
 		if err := s.Connect(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		awaitGateway(t, s, GatewayConnected, time.Second)
+		awaitPhase(t, s, PhaseConnected, time.Second)
 		if err := s.Disconnect(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	again := NewSession(path, slog.New(slog.DiscardHandler))
+	again := NewSession(path, nil, slog.New(slog.DiscardHandler))
 	t.Cleanup(func() { again.Close() })
 	eventually(t, "the restarted client knows who is signed in", func() bool {
 		g := again.Status().Gateway
@@ -239,11 +239,11 @@ func TestSigningOutEndsTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := s.Status()
-	if st.Gateway.SignedIn || !st.Gateway.Configured || st.Phase != PhaseConnected || st.Gateway.Phase != GatewayFailed {
+	if st.Gateway.SignedIn || !st.Gateway.Configured || st.Phase != PhaseIdle || st.LastError != "" {
 		t.Errorf("status = %+v", st)
 	}
-	if s.Client().GatewayAttached() {
-		t.Error("the gateway is still on the engine")
+	if s.Client() != nil {
+		t.Error("the engine is still running")
 	}
 	if srv.live() != 0 {
 		t.Error("the session is still good on the server")
@@ -251,11 +251,18 @@ func TestSigningOutEndsTheSession(t *testing.T) {
 	if got := onDisk(t, filepath.Join(filepath.Dir(path), tokenFileName)); got != "" {
 		t.Errorf("the token is still on disk: %s", got)
 	}
-	// And signing in again, with the address already known, brings it back.
+	// And signing in again needs no address. Nobody asked to be connected.
 	if err := s.SignIn(t.Context(), "", "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
-	awaitGateway(t, s, GatewayConnected, 5*time.Second)
+	time.Sleep(200 * time.Millisecond)
+	if st := s.Status(); st.Phase != PhaseIdle || !st.Gateway.SignedIn {
+		t.Errorf("after signing in again: %+v", st)
+	}
+	if err := s.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	awaitPhase(t, s, PhaseConnected, 5*time.Second)
 }
 
 func TestChangingThePasswordKeepsTheSession(t *testing.T) {
@@ -279,7 +286,7 @@ func TestChangingThePasswordKeepsTheSession(t *testing.T) {
 		if err := s.ChangePassword(t.Context(), "first", "second"); err != nil {
 			t.Fatalf("old server %t: %v", old, err)
 		}
-		awaitGateway(t, s, GatewayConnected, 5*time.Second)
+		awaitPhase(t, s, PhaseConnected, 5*time.Second)
 		if g := s.Status().Gateway; !g.SignedIn {
 			t.Errorf("old server %t: signed out by the change: %+v", old, g)
 		}
@@ -296,7 +303,7 @@ func TestASavedPasswordIsTradedForASession(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "client.json"), srv.bundle(), 0o600)
 		// No bundle named: one beside the configuration is used anyway.
 		os.WriteFile(path, []byte("# kept\nproxy: {enabled: true}\nauth:\n  username: bob\n  password: first\n"), 0o600)
-		s := NewSession(path, slog.New(slog.DiscardHandler))
+		s := NewSession(path, nil, slog.New(slog.DiscardHandler))
 		t.Cleanup(func() { s.Close() })
 		realGateway(s)
 
@@ -306,7 +313,7 @@ func TestASavedPasswordIsTradedForASession(t *testing.T) {
 		if err := s.Connect(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		awaitGateway(t, s, GatewayConnected, time.Second)
+		awaitPhase(t, s, PhaseConnected, time.Second)
 		text := onDisk(t, path)
 		if gone := !strings.Contains(text, "first"); gone == old {
 			t.Errorf("old server %t: password gone from the file = %t:\n%s", old, gone, text)
@@ -319,8 +326,8 @@ func TestASavedPasswordIsTradedForASession(t *testing.T) {
 		// was kept for exactly that.
 		if old {
 			srv.forgetSessions()
-			awaitGateway(t, s, GatewayConnecting, 8*time.Second)
-			awaitGateway(t, s, GatewayConnected, 8*time.Second)
+			awaitPhase(t, s, PhaseConnecting, 8*time.Second)
+			awaitPhase(t, s, PhaseConnected, 8*time.Second)
 		}
 	}
 }
@@ -336,10 +343,10 @@ func TestARevokedSessionIsSignedOutAndNotRetried(t *testing.T) {
 	if err := s.Connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	awaitGateway(t, s, GatewayConnected, time.Second)
+	awaitPhase(t, s, PhaseConnected, time.Second)
 	srv.forgetSessions()
-	awaitGateway(t, s, GatewayFailed, 8*time.Second)
-	if st := s.Status(); st.Gateway.SignedIn || st.Phase != PhaseConnected {
+	awaitPhase(t, s, PhaseFailed, 8*time.Second)
+	if st := s.Status(); st.Gateway.SignedIn || st.LastError == "" || s.Client() != nil {
 		t.Errorf("status = %+v", st)
 	}
 	if got := onDisk(t, filepath.Join(filepath.Dir(path), tokenFileName)); got != "" {
@@ -353,6 +360,16 @@ func TestARevokedSessionIsSignedOutAndNotRetried(t *testing.T) {
 	defer srv.mu.Unlock()
 	if len(srv.seen) != before {
 		t.Error("the dead token went on being sent")
+	}
+	// Signing in again is what the connection was waiting for.
+	srv.mu.Unlock()
+	err := s.SignIn(t.Context(), "", "bob", "first")
+	if err == nil {
+		awaitPhase(t, s, PhaseConnected, 5*time.Second)
+	}
+	srv.mu.Lock()
+	if err != nil {
+		t.Error(err)
 	}
 }
 
@@ -372,8 +389,8 @@ func TestAnotherServersBundleGetsNoCredentials(t *testing.T) {
 	if g := s.Status().Gateway; g.SignedIn || g.APIURL != second.URL {
 		t.Errorf("gateway = %+v", g)
 	}
-	if err := s.Connect(t.Context()); err != nil {
-		t.Fatal(err)
+	if err := s.Connect(t.Context()); !errors.Is(err, ErrNoCredentials) {
+		t.Fatalf("connecting with nobody signed in: %v", err)
 	}
 	eventually(t, "the session left behind is ended", func() bool { return first.live() == 0 })
 	if second.loginCount() != 0 || len(second.seen) != 0 {
@@ -430,8 +447,8 @@ func TestGatewayAddresses(t *testing.T) {
 	}
 }
 
-// Signing in while the engine is still being built finds nothing to attach
-// the gateway to, and must not be lost for it.
+// Signing in while an attempt with nobody signed in is still under way must
+// not be lost to that attempt failing.
 func TestSigningInWhileConnecting(t *testing.T) {
 	srv := newSignInServer(t, false)
 	s, _ := newSession(t)
@@ -443,7 +460,7 @@ func TestSigningInWhileConnecting(t *testing.T) {
 	var once sync.Once
 	s.newEngine = func(ctx context.Context, cfg *Config, b *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
 		once.Do(func() { close(building); <-signedIn })
-		return New(ctx, cfg, b, token, log)
+		return New(ctx, cfg, b, token, nil, log)
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Connect(context.Background()) }()
@@ -452,8 +469,8 @@ func TestSigningInWhileConnecting(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(signedIn)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	if err := <-done; !errors.Is(err, ErrNoCredentials) {
+		t.Fatalf("the first attempt: %v", err)
 	}
-	awaitGateway(t, s, GatewayConnected, 5*time.Second)
+	awaitPhase(t, s, PhaseConnected, 5*time.Second)
 }

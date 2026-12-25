@@ -7,10 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
-
-	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 )
 
 const bundleJSON = `{
@@ -23,20 +20,19 @@ func newSession(t *testing.T) (*Session, string) {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "client.yaml")
-	return NewSession(path, slog.New(slog.DiscardHandler)), path
+	return NewSession(path, nil, slog.New(slog.DiscardHandler)), path
 }
 
-func TestSessionStartsIdleWithNothingConfigured(t *testing.T) {
+func TestSessionStartsInSetupWithNothingConfigured(t *testing.T) {
 	// This is what someone opening the application for the first time sees.
 	// Refusing to start would leave them with nothing and nowhere to say so.
-	// With no bundle it is an ordinary proxy client, ready to connect.
 	s, _ := newSession(t)
 	st := s.Status()
-	if st.Phase != PhaseIdle {
-		t.Errorf("phase = %q, want idle", st.Phase)
+	if st.Phase != PhaseSetup {
+		t.Errorf("phase = %q, want setup", st.Phase)
 	}
-	if st.Gateway.Phase != GatewayUnconfigured || st.Gateway.Enabled {
-		t.Errorf("gateway = %+v, want unconfigured and not enabled", st.Gateway)
+	if st.Gateway.Configured {
+		t.Errorf("gateway = %+v, want unconfigured", st.Gateway)
 	}
 	// And it still has usable defaults, so the interface has something to show.
 	cfg := s.Settings()
@@ -55,8 +51,8 @@ func TestImportingABundleConfiguresTheGateway(t *testing.T) {
 	if st.Phase != PhaseIdle {
 		t.Errorf("phase = %q, want idle", st.Phase)
 	}
-	if st.Gateway.Phase != GatewayIdle || !st.Gateway.Enabled {
-		t.Errorf("gateway = %+v, want idle and enabled: a new bundle is meant to be used", st.Gateway)
+	if !st.Gateway.Configured {
+		t.Errorf("gateway = %+v, want configured", st.Gateway)
 	}
 	if st.Server != "vpn.example:443" || st.TunnelCount != 1 {
 		t.Errorf("status = %+v", st)
@@ -138,40 +134,23 @@ func TestSessionReloadsWhatWasSaved(t *testing.T) {
 	}
 
 	// A second session over the same paths picks up where the first left off.
-	again := NewSession(path, slog.New(slog.DiscardHandler))
+	again := NewSession(path, nil, slog.New(slog.DiscardHandler))
 	if st := again.Status(); st.Phase != PhaseIdle || st.TunnelCount != 1 {
 		t.Errorf("a restarted session came back as %+v", st)
 	}
 }
 
-// Without a bundle there is no gateway, and the engine is built without one:
-// an ordinary proxy client.
-func TestConnectingWithoutABundleBuildsAPlainEngine(t *testing.T) {
+// Without a gateway there is nothing to connect to, and an engine that sent
+// everything direct would only be in the way.
+func TestConnectingWithoutAGatewayIsRefused(t *testing.T) {
 	s, _ := newSession(t)
-	var gotBundle atomic.Bool
-	s.newEngine = func(_ context.Context, _ *Config, bundle *clientcfg.Bundle, _ string, log *slog.Logger) (*Client, error) {
-		gotBundle.Store(bundle != nil)
-		return &Client{log: log, selected: map[string]string{}}, nil
+	s.connectFor(t, func(context.Context) error { t.Error("an engine was built"); return nil })
+	err := s.Connect(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "set up") {
+		t.Errorf("err = %v, want one saying what is missing", err)
 	}
-	t.Cleanup(func() { s.Disconnect() })
-	if err := s.Connect(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if gotBundle.Load() {
-		t.Error("the engine was handed a gateway that was never configured")
-	}
-	if st := s.Status(); st.Phase != PhaseConnected {
-		t.Errorf("phase = %q, want connected", st.Phase)
-	}
-}
-
-// Switching on a gateway that was never configured is refused, rather than
-// connecting to nothing.
-func TestTheGatewayCannotBeSwitchedOnWithoutABundle(t *testing.T) {
-	s, _ := newSession(t)
-	err := s.SetGatewayEnabled(t.Context(), true)
-	if err == nil || !strings.Contains(err.Error(), "bundle") {
-		t.Errorf("err = %v, want one saying a bundle is missing", err)
+	if st := s.Status(); st.Phase != PhaseSetup {
+		t.Errorf("phase = %q, want setup", st.Phase)
 	}
 }
 
@@ -285,16 +264,12 @@ func TestTheGatewayNeedsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(t.Context(), s.Settings(), bundle, "", slog.New(slog.DiscardHandler))
+	_, err = New(t.Context(), s.Settings(), bundle, "", nil, slog.New(slog.DiscardHandler))
 	if err == nil {
 		t.Fatal("the gateway should not come up with nobody signed in")
 	}
-	var gwErr *GatewayError
-	if !errors.As(err, &gwErr) {
-		t.Errorf("error = %T, want a *GatewayError so the engine starts without it", err)
-	}
-	if !strings.Contains(err.Error(), "authentication required") {
-		t.Errorf("error = %v, want authentication required", err)
+	if !errors.Is(err, ErrNoCredentials) {
+		t.Errorf("error = %v, want ErrNoCredentials", err)
 	}
 }
 

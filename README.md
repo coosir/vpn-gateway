@@ -39,23 +39,14 @@ Phases 0 to 2 are complete and verified end to end. What works today:
 - `vgctl`: emits the client bundle and verifies every tunnel end to end
 - per-tunnel control: nothing dials by itself, and a tunnel that keeps
   failing stops rather than knocking
-- `vpn-gateway`: the desktop client, usable on its own as an ordinary
-  sing-box client: VLESS (with Reality), VMess, Trojan, Shadowsocks,
-  Hysteria2, TUIC, AnyTLS, SOCKS and HTTP nodes, share links and Clash or
-  Base64 subscriptions that update themselves, an auto group that follows
-  the fastest node, real latency tests, and rule/global/direct modes with
-  routing rules by domain, IP, geosite, geoip and process
-- the enterprise gateway is a module of that client with a switch of its
-  own: TUN interface or local proxy port, custom and auto-derived routing
-  rules by domain and IP with enable/disable toggles, per-tunnel DNS, and
-  failover. Its rules always win: gateway rules, then routing rules, then
-  direct
+- `vpn-gateway`: the desktop client. TUN interface or local proxy port,
+  custom and auto-derived routing rules by domain, IP and process with
+  enable/disable toggles, per-tunnel DNS, and failover
 - interactive login: a gateway asking for an SMS code, a TOTP token, a
   captcha or a single sign-on address raises a challenge that reaches the
   client and is answered there
-- a local interface in Chinese and English: live tunnel state, rule editor
-  with auto-rule visibility and toggles, a request viewer that shows which
-  rule carried each recent connection, container logs, and login prompts
+- a local interface in Chinese and English: live tunnel state, routing
+  rules, derived ones included, with toggles, container logs, and login prompts
 - a tray and native window around it for macOS (with background launchd
   helper service for TUN mode), Windows, and Linux
 
@@ -73,16 +64,9 @@ $ sudo vpn-gateway -config client.yaml run
 interface: http://127.0.0.1:8645/?token=…
 ```
 
-It shows which tunnels are up and what each one claims, edits routing rules
-and applies them without a restart, reads container logs from the server, and
-asks for verification codes when a gateway wants one.
-
-Its request viewer lists recent connections the way a rule debugger does: the
-destination, the rule that matched, the tunnel, node or direct path that
-carried it, the traffic and how long it took. Recording is off until switched
-on, entries stay in memory only, and the list can be cleared at any time.
-Blocked traffic is listed too, so a rule that fires unexpectedly is visible
-rather than merely missing.
+It shows which tunnels are up and what each one claims, switches
+routing rules on and off without a restart, reads container logs from the
+server, and asks for verification codes when a gateway wants one.
 
 It listens on loopback and needs the token. Loopback alone is not enough:
 this interface can reroute traffic and answer authentication prompts, so any
@@ -101,10 +85,10 @@ make app          # and a macOS .app bundle around it
 
 Then open it. It takes no arguments: it installs the background service on
 first run, takes the bundle your server issued, and connects when told to.
-Nodes, subscriptions, proxy rules, the request log and the settings are in
-the same window. The tunnels themselves — starting, stopping, their logs and
-the rules that route into them — are run from the server's admin panel, not
-from here.
+The tunnels, the rules that route into them, the logs, the settings and the
+gateway account are in the same window. Starting, stopping and reconnecting a
+tunnel, and reading its log, are for administrators. Rules are switched on and
+off there and written in `client.yaml`.
 
 It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
 controls, not a web page. nsgo loads the platform's libraries at run time, so
@@ -295,31 +279,6 @@ sudo vpn-gateway -config client.yaml run  # bring up routing
 
 Start with `proxy.enabled` and a local SOCKS5 port, which needs no
 privileges, and switch to `tun` once the rules do what you expect.
-
-Without a bundle the client is an ordinary proxy client; `bundle`,
-`auth` and the gateway rules below only matter once there is one, and
-`gateway_disabled: true` switches the gateway off without forgetting it.
-The proxy side is configured the same way:
-
-```yaml
-mode: rule             # rule, global or direct; the gateway always comes first
-selected_node: ""      # empty or "auto" for the fastest, "direct", or "node-<id>"
-proxy_rules:           # matched after every gateway rule
-  - ip_cidr: [10.0.0.0/8, 192.168.0.0/16]
-    outbound: direct
-  - geosite: [cn]
-    outbound: direct
-  - geosite: [geolocation-!cn]
-    outbound: proxy    # proxy, auto, direct, block, or node-<id>
-  - process_name: [Telegram.exe]
-    outbound: proxy
-dns:
-  remote: https://1.1.1.1/dns-query  # resolves proxied names through the proxy
-```
-
-Geosite and geoip sets are downloaded beside the configuration. One that
-cannot be fetched leaves its rules out rather than stopping the client, and is
-tried again through the proxy once connected.
 
 Rules are matched in order and explicit rules come before anything derived
 from what a tunnel reports, so a specific choice always beats an inferred
