@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/inbound"
@@ -15,16 +16,33 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/route"
 	"github.com/sagernet/sing-box/transport/trojan"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/bufio/deadline"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/common/rw"
-	"github.com/sagernet/sing/service"
 )
 
 var _ adapter.TCPInjectableInbound = (*DynamicTrojanInbound)(nil)
+
+// Keep credentials out of the logging context. For multiplexed connections
+// the source is always the peer of the authenticated transport.
+type peerKey struct{}
+type authenticatedPeer struct {
+	username string
+	ip       netip.Addr
+}
+
+type connectionLogger struct{ log.ContextLogger }
+
+func (l connectionLogger) ErrorContext(ctx context.Context, args ...any) {
+	if peer, ok := ctx.Value(peerKey{}).(authenticatedPeer); ok {
+		args = append(args, " username=", peer.username, " source_ip=", peer.ip.String())
+	}
+	l.ContextLogger.ErrorContext(ctx, args...)
+}
 
 // DynamicTrojanInbound implements an inbound listener that validates Trojan connections
 // dynamically against active user sessions.
@@ -44,6 +62,9 @@ type DynamicTrojanInbound struct {
 // NewDynamicTrojanInbound creates an inbound adapter with dynamic authentication.
 func NewDynamicTrojanInbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.TrojanInboundOptions, auth Authenticator, traffic *trafficTracker, routes *routeTable) (adapter.Inbound, error) {
 	inboundAdapter := inbound.NewAdapter(C.TypeTrojan, tag)
+	// Use the original connection manager implementation with a logger that
+	// annotates its own errors, without logging normal closes or duplicating EOFs.
+	logger = connectionLogger{logger}
 	inb := &DynamicTrojanInbound{
 		Adapter:     inboundAdapter,
 		router:      router,
@@ -51,10 +72,7 @@ func NewDynamicTrojanInbound(ctx context.Context, router adapter.Router, logger 
 		auth:        auth,
 		traffic:     traffic,
 		routes:      routes,
-		connections: service.FromContext[adapter.ConnectionManager](ctx),
-	}
-	if inb.connections == nil {
-		return nil, errors.New("trojan inbound: the connection manager is not registered")
+		connections: route.NewConnectionManager(ctx, logger),
 	}
 	if options.TLS != nil {
 		tlsConfig, err := tls.NewServerWithOptions(tls.ServerOptions{
@@ -78,6 +96,9 @@ func NewDynamicTrojanInbound(ctx context.Context, router adapter.Router, logger 
 }
 
 func (h *DynamicTrojanInbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
+	if err := h.connections.Start(stage, scope); err != nil {
+		return err
+	}
 	if stage != adapter.StartStateStart {
 		return nil
 	}
@@ -104,23 +125,30 @@ func (h *DynamicTrojanInbound) NewConnection(ctx context.Context, conn net.Conn,
 		}
 		conn = tlsConn
 	}
-	if err := h.handleConnection(ctx, conn, metadata, onClose); err != nil {
+	authRes, err := h.authenticate(conn)
+	if err == nil {
+		ctx = context.WithValue(ctx, peerKey{}, authenticatedPeer{username: authRes.Username, ip: metadata.Source.Addr.Unmap()})
+		err = h.handleConnection(ctx, conn, metadata, onClose, authRes)
+	}
+	if err != nil {
 		N.CloseOnHandshakeFailure(conn, onClose, err)
 		h.logger.ErrorContext(ctx, "process connection from ", metadata.Source, ": ", err)
 	}
 }
 
-func (h *DynamicTrojanInbound) handleConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc) error {
+func (h *DynamicTrojanInbound) authenticate(conn net.Conn) (AuthResult, error) {
 	var key [trojan.KeyLength]byte
 	if _, err := io.ReadFull(conn, key[:]); err != nil {
-		return err
+		return AuthResult{}, err
 	}
-
 	authRes, ok := h.auth.ValidateTrojanKey(key)
 	if !ok {
-		return errors.New("unauthorized trojan credential or expired session")
+		return AuthResult{}, errors.New("unauthorized trojan credential or expired session")
 	}
+	return authRes, nil
+}
 
+func (h *DynamicTrojanInbound) handleConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc, authRes AuthResult) error {
 	if err := rw.SkipN(conn, 2); err != nil {
 		return err
 	}
