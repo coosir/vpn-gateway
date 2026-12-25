@@ -429,18 +429,17 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	if !send() {
-		return
-	}
-
 	changes := s.prompts.subscribe()
 	defer s.prompts.unsubscribe(changes)
 
-	// Taken before the send above rather than after: a change landing in
+	// Taken before the send below rather than after: a change landing in
 	// between is then sent again on the next tick, which costs one redundant
 	// update. Taken after, it would be recorded as already delivered and the
 	// page would sit on the older state until something else moved.
 	last := s.fingerprint()
+	if !send() {
+		return
+	}
 
 	watch := time.NewTicker(stateWatchInterval)
 	defer watch.Stop()
