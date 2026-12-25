@@ -109,7 +109,7 @@ from here.
 It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
 controls, not a web page. nsgo loads the platform's libraries at run time, so
 it builds without CGO or anything installed, and `make windows` cross-compiles
-from anywhere. It needs Go 1.27.4 or later. The one web view left is the
+from anywhere. It needs Go 1.27.5 or later. The one web view left is the
 single sign-on window, which has to read the cookie the identity provider
 sets (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux).
 
