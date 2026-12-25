@@ -124,11 +124,13 @@ var providers = []Provider{
 
 func (s *Server) getAdminInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version":       version.Full(),
-		"editable":      s.store != nil,
-		"subscriptions": s.subscriptions != nil && s.subscriptionConfig.Enabled(),
-		"providers":     providers,
-		"unchanged":     Unchanged,
+		"version":             version.Full(),
+		"is_super_admin":      s.canManageUsers(r),
+		"can_change_password": !s.masterToken(r),
+		"editable":            s.store != nil,
+		"subscriptions":       s.subscriptions != nil && s.subscriptionConfig.Enabled(),
+		"providers":           providers,
+		"unchanged":           Unchanged,
 	})
 }
 

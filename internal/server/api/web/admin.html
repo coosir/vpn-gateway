@@ -128,7 +128,8 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
 @media (max-width: 640px) {
   .grid2 { grid-template-columns: 1fr; }
   .kv { grid-template-columns: 1fr; }
-  .bar { gap: 8px; }
+  .bar { gap: 8px; flex-wrap: wrap; height: auto; padding-block: 8px; }
+  nav { order: 1; width: 100%; margin-left: 0; }
   .ver { display: none; }
   .actions { margin-left: 0; width: 100%; }
 }
@@ -166,10 +167,10 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
       <span class="ver" id="ver"></span>
       <nav>
         <button type="button" data-view="tunnels" class="on">隧道</button>
-        <button type="button" data-view="users">用户</button>
+        <button type="button" data-view="users" class="hidden">用户</button>
         <button type="button" data-view="sso">网页登录</button>
       </nav>
-      <div class="who"><span id="who"></span><button class="link" id="logout">退出</button></div>
+      <div class="who"><span id="who"></span><button class="link hidden" id="settings">个人设置</button><button class="link" id="logout">退出</button></div>
     </div>
   </header>
   <main>
@@ -248,6 +249,7 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
       <div class="checks">
         <label data-show="container"><input type="checkbox" name="autostart"> 服务器启动时自动连接</label>
         <label data-show="container"><input type="checkbox" name="manual"> 仅手动连接（需要短信/验证码时选）</label>
+        <label><input type="checkbox" name="alerts"> 上下线告警</label>
         <label><input type="checkbox" name="disabled"> 停用</label>
       </div>
       <details>
@@ -277,13 +279,28 @@ th { font-weight: 500; color: var(--dim); font-size: 13px; }
   <div class="dlg-foot"><button class="btn" id="logs-refresh">刷新</button></div>
 </dialog>
 
+<dialog id="settings-dlg">
+  <form id="settings-form">
+    <div class="dlg-head">个人设置<button type="button" class="link x" data-close>关闭</button></div>
+    <div class="dlg-body">
+      <label class="f"><span>当前密码</span><input type="password" name="current_password" autocomplete="current-password" required></label>
+      <label class="f"><span>新密码</span><input type="password" name="new_password" autocomplete="new-password" minlength="4" required></label>
+      <label class="f"><span>确认新密码</span><input type="password" name="confirmation" autocomplete="new-password" required></label>
+      <div class="note">修改密码后，所有设备都需要重新登录。</div>
+    </div>
+    <div class="dlg-foot"><div class="err" id="settings-err"></div><button type="button" class="btn" data-close>取消</button><button class="btn primary">修改密码</button></div>
+  </form>
+</dialog>
+
 <dialog id="user-dlg">
   <form id="user-form" method="dialog">
     <div class="dlg-head"><span id="user-title">用户</span><button type="button" class="link x" data-close>关闭</button></div>
     <div class="dlg-body">
       <label class="f"><span>用户名</span><input type="text" name="username" autocomplete="off"></label>
       <label class="f"><span>密码</span><input type="password" name="password" autocomplete="new-password"><small id="user-pass-hint"></small></label>
-      <div class="checks"><label><input type="checkbox" name="is_admin"> 管理员</label></div>
+      <label class="f"><span>角色</span><select name="user_role">
+        <option value="user">普通用户</option><option value="admin">管理员</option><option value="super">超级管理员</option>
+      </select><small>管理员可管理隧道，超级管理员还可管理用户和订阅。</small></label>
       <div id="access">
         <div class="note" style="margin-bottom:6px">可以连接的隧道</div>
         <div class="checks">
@@ -414,7 +431,30 @@ $("login-form").addEventListener("submit", async ev => {
   }
 });
 
+$("settings").addEventListener("click", () => {
+  $("settings-err").textContent = "";
+  $("settings-dlg").showModal();
+});
+$("settings-dlg").addEventListener("close", () => $("settings-form").reset());
+$("settings-form").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target;
+  if (f.new_password.value !== f.confirmation.value) {
+    $("settings-err").textContent = "两次输入的新密码不一致";
+    return;
+  }
+  try {
+    await api("PUT", "/api/v1/auth/password", {
+      current_password: f.current_password.value, new_password: f.new_password.value,
+    });
+    signOut();
+    toast("密码已修改，请重新登录");
+  } catch (e) { $("settings-err").textContent = e.message; }
+});
+
 function signOut() {
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  $("users").replaceChildren();
   if (token) fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }).catch(() => {});
   token = "";
   save(TOKEN_KEY, "");
@@ -428,6 +468,7 @@ $("logout").addEventListener("click", signOut);
 
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
 function show(view) {
+  if (view === "users" && !info.is_super_admin) return;
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.view === view));
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "view-" + view));
   if (view === "users") loadUsers();
@@ -435,6 +476,9 @@ function show(view) {
 
 async function start() {
   info = await api("GET", "/api/v1/admin/info");
+  document.querySelector('nav [data-view="users"]').classList.toggle("hidden", !info.is_super_admin);
+  $("settings").classList.toggle("hidden", !info.can_change_password);
+  show("tunnels");
   $("ver").textContent = info.version || "";
   $("who").textContent = load(USER_KEY);
   $("add-tunnel").classList.toggle("hidden", !info.editable);
@@ -551,7 +595,8 @@ function card(name, cfg, s) {
   const ch = s && s.challenge && s.challenge.id ? s.challenge : null;
   const provider = (cfg && cfg.provider) || (s && s.provider) || "";
   const detail = [providerLabel(provider)];
-  if (cfg && cfg.server) detail.push(cfg.server);
+  if (cfg && cfg.server && provider !== "forticlient") detail.push(cfg.server);
+  if (cfg && cfg.alerts_disabled) detail.push("告警已关闭");
   if (cfg && cfg.manual) detail.push("仅手动");
   if (cfg && cfg.autostart) detail.push("自动连接");
   if (s && s.status && s.status.state === "up" && s.status.uptime_seconds) detail.push("已连接 " + duration(s.status.uptime_seconds));
@@ -839,6 +884,7 @@ function openTunnel(cfg) {
   f.insecure.checked = !!c.insecure;
   f.autostart.checked = !!c.autostart;
   f.manual.checked = !!c.manual;
+  f.alerts.checked = !c.alerts_disabled;
   f.disabled.checked = !!c.disabled;
   f.max_attempts.value = c.max_attempts || "";
   f.vnc_port.value = c.vnc_port || "";
@@ -861,6 +907,7 @@ $("tunnel-form").addEventListener("submit", async ev => {
     name: f.name.value.trim(),
     provider: p,
     disabled: f.disabled.checked,
+    alerts_disabled: !f.alerts.checked,
   };
   if (p !== "direct") {
     t.server = f.server.value.trim();
@@ -1014,7 +1061,7 @@ async function loadUsers() {
   for (const u of users) {
     body.append(h("tr", {},
       h("td", {}, u.username),
-      h("td", {}, u.is_admin ? "管理员" : "普通用户"),
+      h("td", {}, u.is_super_admin ? "超级管理员" : u.is_admin ? "管理员" : "普通用户"),
       h("td", { class: "meta" }, accessLabel(u)),
       h("td", { class: "meta" }, u.created_at ? new Date(u.created_at).toLocaleString() : ""),
       h("td", { style: "text-align:right" },
@@ -1031,7 +1078,7 @@ function accessLabel(u) {
 
 function syncAccess() {
   const f = $("user-form");
-  const admin = f.is_admin.checked;
+  const admin = f.user_role.value !== "user";
   $("access").classList.toggle("hidden", admin);
   $("access-admin").classList.toggle("hidden", !admin);
   $("access-list").classList.toggle("hidden", f.access.value !== "some");
@@ -1046,7 +1093,7 @@ function openUser(u) {
   $("user-title").textContent = u ? "编辑用户 " + u.username : "新建用户";
   f.username.value = u ? u.username : "";
   f.username.readOnly = !!u;
-  f.is_admin.checked = !!(u && u.is_admin);
+  f.user_role.value = u && u.is_super_admin ? "super" : u && u.is_admin ? "admin" : "user";
   // A new user is limited to what is ticked, so creating one never hands out
   // every tunnel by accident; an existing one shows what it has.
   f.access.value = u && !u.restricted ? "all" : "some";
@@ -1059,22 +1106,23 @@ function openUser(u) {
   $("user-pass-hint").textContent = u ? "不修改请留空" : "至少 4 位";
   $("user-dlg").showModal();
 }
-$("user-form").is_admin.addEventListener("change", syncAccess);
+$("user-form").user_role.addEventListener("change", syncAccess);
 $("user-form").querySelectorAll("input[name=access]").forEach(r => r.addEventListener("change", syncAccess));
 
 $("user-form").addEventListener("submit", async ev => {
   ev.preventDefault();
   const f = ev.target;
+  const role = { is_admin: f.user_role.value !== "user", is_super_admin: f.user_role.value === "super" };
   const access = f.access.value === "all"
     ? { restricted: false }
     : { restricted: true, tunnels: [...f.querySelectorAll("input[name=tunnel]:checked")].map(i => i.value) };
   try {
     if (editingUser) {
-      const body = Object.assign({ is_admin: f.is_admin.checked }, access);
+      const body = Object.assign({}, role, access);
       if (f.password.value) body.password = f.password.value;
       await api("PUT", "/api/v1/users/" + encodeURIComponent(editingUser.username), body);
     } else {
-      await api("POST", "/api/v1/users", Object.assign({ username: f.username.value.trim(), password: f.password.value, is_admin: f.is_admin.checked }, access));
+      await api("POST", "/api/v1/users", Object.assign({ username: f.username.value.trim(), password: f.password.value }, role, access));
     }
     $("user-dlg").close();
     loadUsers();

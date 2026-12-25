@@ -102,7 +102,9 @@ type Options struct {
 	// IsManual, when set, is asked instead of Manual. Tunnels change while
 	// the server runs, so a list taken when it started goes stale.
 	IsManual func(name string) bool
-	Log      *slog.Logger
+	// Muted is checked again before delivery, including retries.
+	Muted func(name string) bool
+	Log   *slog.Logger
 }
 
 // Watcher turns tunnel events into alerts.
@@ -123,7 +125,7 @@ type watch struct {
 	alerted bool
 }
 
-type message struct{ title, body string }
+type message struct{ name, title, body string }
 
 // New builds a watcher.
 func New(opts Options) *Watcher {
@@ -173,11 +175,15 @@ func (w *Watcher) manual(name string) bool {
 	return w.opts.Manual[name]
 }
 
+func (w *Watcher) muted(name string) bool {
+	return w.opts.Muted != nil && w.opts.Muted(name)
+}
+
 // observe folds one event into what is known about its tunnel.
 func (w *Watcher) observe(ev tunnel.Event) {
 	s := ev.Tunnel
-	if ev.Removed {
-		// Gone from the server: nothing left to come back up, or to report.
+	if ev.Removed || w.muted(s.Name) {
+		// Discard pending outages and recoveries too.
 		delete(w.state, s.Name)
 		return
 	}
@@ -201,7 +207,7 @@ func (w *Watcher) observe(ev tunnel.Event) {
 		st.downSince = time.Time{}
 		if !st.alerted {
 			st.alerted = true
-			w.enqueue(fmt.Sprintf("%s 离线", s.Name),
+			w.enqueue(s.Name, fmt.Sprintf("%s 离线", s.Name),
 				withReason("会话已断开，手动隧道不会自动重连，需要有人重新连接。", s.LastError))
 		}
 
@@ -219,7 +225,7 @@ func (w *Watcher) observe(ev tunnel.Event) {
 		st.downSince = time.Time{}
 		if st.alerted {
 			st.alerted = false
-			w.enqueue(fmt.Sprintf("%s 已恢复", s.Name), "隧道重新连上了。")
+			w.enqueue(s.Name, fmt.Sprintf("%s 已恢复", s.Name), "隧道重新连上了。")
 		}
 
 	default:
@@ -238,6 +244,10 @@ func (w *Watcher) check() {
 	}
 	sort.Strings(names)
 	for _, name := range names {
+		if w.muted(name) {
+			delete(w.state, name)
+			continue
+		}
 		st := w.state[name]
 		if st.alerted || st.downSince.IsZero() {
 			continue
@@ -253,7 +263,7 @@ func (w *Watcher) check() {
 			continue
 		}
 		st.alerted = true
-		w.enqueue(fmt.Sprintf("%s 离线", name),
+		w.enqueue(name, fmt.Sprintf("%s 离线", name),
 			withReason(fmt.Sprintf("已离线 %s，仍未自动恢复（当前状态：%s）。", roundDuration(down), describe(st.snap)),
 				st.snap.LastError))
 	}
@@ -291,13 +301,13 @@ func roundDuration(d time.Duration) time.Duration {
 	return d.Round(time.Second)
 }
 
-func (w *Watcher) enqueue(title, body string) {
+func (w *Watcher) enqueue(name, title, body string) {
 	if w.opts.Label != "" {
 		title = "[" + w.opts.Label + "] " + title
 	}
 	w.opts.Log.Warn("tunnel alert", "title", title, "body", body)
 	select {
-	case w.send <- message{title, body}:
+	case w.send <- message{name, title, body}:
 	default:
 		w.opts.Log.Warn("alert queue full, dropping", "title", title)
 	}
@@ -319,6 +329,10 @@ func (w *Watcher) deliver(ctx context.Context) {
 						return
 					case <-time.After(sendRetry):
 					}
+				}
+				if w.muted(m.name) {
+					err = nil
+					break
 				}
 				if err = w.opts.Notifier.Notify(ctx, m.title, m.body); err == nil {
 					break

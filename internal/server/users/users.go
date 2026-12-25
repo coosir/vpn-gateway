@@ -26,6 +26,7 @@ var usernameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,31}$`)
 
 // User represents a registered user.
 type User struct {
+	IsSuperAdmin bool   `json:"is_super_admin"`
 	Username     string `json:"username"`
 	PasswordHash string `json:"password_hash"`
 	IsAdmin      bool   `json:"is_admin"`
@@ -40,12 +41,13 @@ type User struct {
 
 // UserSummary is a safe representation of a user without sensitive hashes.
 type UserSummary struct {
-	Username   string    `json:"username"`
-	IsAdmin    bool      `json:"is_admin"`
-	Restricted bool      `json:"restricted"`
-	Tunnels    []string  `json:"tunnels"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	IsSuperAdmin bool      `json:"is_super_admin"`
+	Username     string    `json:"username"`
+	IsAdmin      bool      `json:"is_admin"`
+	Restricted   bool      `json:"restricted"`
+	Tunnels      []string  `json:"tunnels"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Session represents an active authenticated user session.
@@ -112,6 +114,7 @@ func NewManagerWith(p Persister, log *slog.Logger) (*Manager, error) {
 		log:      log,
 	}
 	for _, u := range list {
+		u.IsAdmin = u.IsAdmin || u.IsSuperAdmin
 		m.users[u.Username] = u
 	}
 	return m, nil
@@ -126,7 +129,8 @@ func FromConfig(initial []server.UserConfig) []User {
 			out = append(out, User{
 				Username:     u.Username,
 				PasswordHash: u.PasswordHash,
-				IsAdmin:      u.IsAdmin,
+				IsAdmin:      u.IsAdmin || u.IsSuperAdmin,
+				IsSuperAdmin: u.IsSuperAdmin,
 				CreatedAt:    now,
 				UpdatedAt:    now,
 			})
@@ -191,6 +195,11 @@ func (f *jsonFile) SaveUsers(list []User) error {
 
 // Add creates a new user with optional administrator role.
 func (m *Manager) Add(username, password string, isAdmin bool) error {
+	return m.AddWithRole(username, password, isAdmin, false)
+}
+
+func (m *Manager) AddWithRole(username, password string, isAdmin, super bool) error {
+	isAdmin = isAdmin || super
 	username = strings.TrimSpace(username)
 	if !usernameRE.MatchString(username) {
 		return fmt.Errorf("invalid username %q: must be 1-32 alphanumeric characters, dot, underscore or hyphen", username)
@@ -216,6 +225,7 @@ func (m *Manager) Add(username, password string, isAdmin bool) error {
 		Username:     username,
 		PasswordHash: string(hash),
 		IsAdmin:      isAdmin,
+		IsSuperAdmin: super,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
@@ -230,6 +240,16 @@ func (m *Manager) Add(username, password string, isAdmin bool) error {
 
 // SetAdmin updates whether a user has administrator privileges.
 func (m *Manager) SetAdmin(username string, isAdmin bool) error {
+	return m.SetRole(username, &isAdmin, nil)
+}
+
+func (m *Manager) IsSuperAdmin(username string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.users[username].IsSuperAdmin
+}
+
+func (m *Manager) SetRole(username string, admin, super *bool) error {
 	username = strings.TrimSpace(username)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -239,19 +259,30 @@ func (m *Manager) SetAdmin(username string, isAdmin bool) error {
 		return fmt.Errorf("user %q does not exist", username)
 	}
 
-	user.IsAdmin = isAdmin
+	old := user
+	if admin != nil {
+		user.IsAdmin = *admin
+		if !*admin {
+			user.IsSuperAdmin = false
+		}
+	}
+	if super != nil {
+		user.IsSuperAdmin = *super
+		user.IsAdmin = user.IsAdmin || *super
+	}
+	isAdmin := user.IsAdmin
 	user.UpdatedAt = time.Now().UTC()
 	m.users[username] = user
 
+	if err := m.saveLocked(); err != nil {
+		m.users[username] = old
+		return err
+	}
 	for tok, sess := range m.sessions {
 		if sess.Username == username {
 			sess.IsAdmin = isAdmin
 			m.sessions[tok] = sess
 		}
-	}
-
-	if err := m.saveLocked(); err != nil {
-		return err
 	}
 
 	// No longer an administrator, the user may be left with fewer tunnels
@@ -354,6 +385,14 @@ func normalizeNames(in []string) []string {
 
 // UpdatePassword updates an existing user's password and revokes all their active sessions.
 func (m *Manager) UpdatePassword(username, newPassword string) error {
+	return m.updatePassword(username, nil, newPassword)
+}
+
+func (m *Manager) ChangePassword(username, current, newPassword string) error {
+	return m.updatePassword(username, &current, newPassword)
+}
+
+func (m *Manager) updatePassword(username string, current *string, newPassword string) error {
 	username = strings.TrimSpace(username)
 	if len(newPassword) < 4 {
 		return errors.New("password must be at least 4 characters")
@@ -366,6 +405,11 @@ func (m *Manager) UpdatePassword(username, newPassword string) error {
 		return fmt.Errorf("user %q does not exist", username)
 	}
 
+	if current != nil && !verifyPassword(user.PasswordHash, *current) {
+		m.mu.Unlock()
+		return errors.New("当前密码不正确")
+	}
+	old := user
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
 		m.mu.Unlock()
@@ -377,14 +421,12 @@ func (m *Manager) UpdatePassword(username, newPassword string) error {
 	m.users[username] = user
 
 	if err := m.saveLocked(); err != nil {
+		m.users[username] = old
 		m.mu.Unlock()
 		return err
 	}
-
-	// Revoke sessions and cancel active connections
 	m.revokeUserLocked(username)
 	m.mu.Unlock()
-
 	m.log.Info("updated password for user and revoked active sessions", "username", username)
 	return nil
 }
@@ -421,12 +463,13 @@ func (m *Manager) List() []UserSummary {
 	out := make([]UserSummary, 0, len(m.users))
 	for _, u := range m.users {
 		out = append(out, UserSummary{
-			Username:   u.Username,
-			IsAdmin:    u.IsAdmin,
-			Restricted: u.Restricted,
-			Tunnels:    append([]string{}, u.Tunnels...),
-			CreatedAt:  u.CreatedAt,
-			UpdatedAt:  u.UpdatedAt,
+			Username:     u.Username,
+			IsAdmin:      u.IsAdmin,
+			IsSuperAdmin: u.IsSuperAdmin,
+			Restricted:   u.Restricted,
+			Tunnels:      append([]string{}, u.Tunnels...),
+			CreatedAt:    u.CreatedAt,
+			UpdatedAt:    u.UpdatedAt,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })

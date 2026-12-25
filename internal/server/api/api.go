@@ -106,17 +106,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", s.auth(s.postLogout))
 	mux.HandleFunc("POST /api/v1/logout", s.auth(s.postLogout))
 
-	// User management endpoints (Admin only)
-	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.listUsers))
-	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.postUser))
-	mux.HandleFunc("PUT /api/v1/users/{username}", s.adminAuth(s.putUser))
-	mux.HandleFunc("DELETE /api/v1/users/{username}", s.adminAuth(s.deleteUser))
+	mux.HandleFunc("PUT /api/v1/auth/password", s.adminAuth(s.changePassword))
+
+	// User management endpoints (super administrators only)
+	mux.HandleFunc("GET /api/v1/users", s.superAdminAuth(s.listUsers))
+	mux.HandleFunc("POST /api/v1/users", s.superAdminAuth(s.postUser))
+	mux.HandleFunc("PUT /api/v1/users/{username}", s.superAdminAuth(s.putUser))
+	mux.HandleFunc("DELETE /api/v1/users/{username}", s.superAdminAuth(s.deleteUser))
 
 	// A subscription can download a profile, but cannot enter API middleware.
 	mux.HandleFunc("GET /sub/{token}/{format}", s.getSubscription)
-	mux.HandleFunc("GET /api/v1/users/{username}/subscriptions", s.adminAuth(s.listSubscriptions))
-	mux.HandleFunc("POST /api/v1/users/{username}/subscriptions", s.adminAuth(s.createSubscription))
-	mux.HandleFunc("DELETE /api/v1/users/{username}/subscriptions/{id}", s.adminAuth(s.deleteSubscription))
+	mux.HandleFunc("GET /api/v1/users/{username}/subscriptions", s.superAdminAuth(s.listSubscriptions))
+	mux.HandleFunc("POST /api/v1/users/{username}/subscriptions", s.superAdminAuth(s.createSubscription))
+	mux.HandleFunc("DELETE /api/v1/users/{username}/subscriptions/{id}", s.superAdminAuth(s.deleteSubscription))
 
 	// Client endpoints (Authenticated user or Admin)
 	mux.HandleFunc("GET /api/v1/tunnels", s.auth(s.listTunnels))
@@ -203,12 +205,51 @@ func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) masterToken(r *http.Request) bool {
+	tok, _ := r.Context().Value(tokenContextKey).(string)
+	return s.token != "" && tok == s.token
+}
+
+func (s *Server) canManageUsers(r *http.Request) bool {
+	return s.masterToken(r) || (s.usersMgr != nil && s.usersMgr.IsSuperAdmin(userOf(r)))
+}
+
+func (s *Server) superAdminAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.adminAuth(func(w http.ResponseWriter, r *http.Request) {
+		if !s.canManageUsers(r) {
+			writeErr(w, http.StatusForbidden, "super administrator privileges required")
+			return
+		}
+		next(w, r)
+	})
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	if s.masterToken(r) || s.usersMgr == nil {
+		writeErr(w, http.StatusForbidden, "user login required")
+		return
+	}
+	var req struct {
+		Current string `json:"current_password"`
+		New     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Current == "" {
+		writeErr(w, http.StatusBadRequest, "请输入当前密码")
+		return
+	}
+	if err := s.usersMgr.ChangePassword(userOf(r), req.Current, req.New); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 // adminAuth requires the admin API token or an authenticated user with IsAdmin=true.
 func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// 1. Master admin token
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if ok && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1 {
+		if ok && s.token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1 {
 			ctx := context.WithValue(r.Context(), userContextKey, "admin")
 			ctx = context.WithValue(ctx, isAdminContextKey, true)
 			ctx = context.WithValue(ctx, tokenContextKey, s.token)
@@ -257,7 +298,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// 1. Admin API token
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if ok && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1 {
+		if ok && s.token != "" && subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) == 1 {
 			ctx := context.WithValue(r.Context(), userContextKey, "admin")
 			ctx = context.WithValue(ctx, isAdminContextKey, true)
 			ctx = context.WithValue(ctx, tokenContextKey, s.token)
@@ -356,9 +397,10 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) postUser(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-		IsAdmin  bool   `json:"is_admin"`
+		Username     string `json:"username"`
+		Password     string `json:"password"`
+		IsAdmin      bool   `json:"is_admin"`
+		IsSuperAdmin bool   `json:"is_super_admin"`
 		accessRequest
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
@@ -375,7 +417,7 @@ func (s *Server) postUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.usersMgr.Add(req.Username, req.Password, req.IsAdmin); err != nil {
+	if err := s.usersMgr.AddWithRole(req.Username, req.Password, req.IsAdmin, req.IsSuperAdmin); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -383,14 +425,15 @@ func (s *Server) postUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "username": req.Username, "is_admin": req.IsAdmin})
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "username": req.Username, "is_admin": req.IsAdmin || req.IsSuperAdmin, "is_super_admin": req.IsSuperAdmin})
 }
 
 func (s *Server) putUser(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("username")
 	var req struct {
-		Password *string `json:"password,omitempty"`
-		IsAdmin  *bool   `json:"is_admin,omitempty"`
+		Password     *string `json:"password,omitempty"`
+		IsAdmin      *bool   `json:"is_admin,omitempty"`
+		IsSuperAdmin *bool   `json:"is_super_admin,omitempty"`
 		accessRequest
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
@@ -411,8 +454,8 @@ func (s *Server) putUser(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.IsAdmin != nil {
-		if err := s.usersMgr.SetAdmin(username, *req.IsAdmin); err != nil {
+	if req.IsAdmin != nil || req.IsSuperAdmin != nil {
+		if err := s.usersMgr.SetRole(username, req.IsAdmin, req.IsSuperAdmin); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}

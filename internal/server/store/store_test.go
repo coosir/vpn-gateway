@@ -25,7 +25,7 @@ func TestSeedOnceThenEditByRow(t *testing.T) {
 				Extra: map[string]string{"routes": "10.0.0.0/8"}},
 			{Name: "lan", Provider: "direct"},
 		},
-		[]users.User{{Username: "alice", PasswordHash: "h", IsAdmin: true}},
+		[]users.User{{Username: "alice", PasswordHash: "h", IsAdmin: true, IsSuperAdmin: true}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +54,7 @@ func TestSeedOnceThenEditByRow(t *testing.T) {
 		t.Errorf("office came back as %+v", o)
 	}
 
+	o.AlertsDisabled = true
 	o.Server = "vpn.example"
 	if err := st.PutTunnel(o); err != nil {
 		t.Fatal(err)
@@ -65,12 +66,12 @@ func TestSeedOnceThenEditByRow(t *testing.T) {
 		t.Errorf("deleting twice: %v", err)
 	}
 	got, _ = st.Tunnels()
-	if len(got) != 1 || got[0].Server != "vpn.example" {
+	if len(got) != 1 || !got[0].AlertsDisabled || got[0].Server != "vpn.example" {
 		t.Fatalf("after edits: %+v", got)
 	}
 
 	us, err := st.LoadUsers()
-	if err != nil || len(us) != 1 || us[0].Username != "alice" || !us[0].IsAdmin || us[0].CreatedAt.IsZero() {
+	if err != nil || len(us) != 1 || us[0].Username != "alice" || !us[0].IsAdmin || !us[0].IsSuperAdmin || us[0].CreatedAt.IsZero() {
 		t.Fatalf("users = %+v, %v", us, err)
 	}
 	if us[0].Restricted || len(us[0].Tunnels) != 0 {
