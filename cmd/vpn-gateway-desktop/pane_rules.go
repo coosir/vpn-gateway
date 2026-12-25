@@ -298,7 +298,7 @@ func rulesPane(cx *core.Scope, k *ctl) []core.Node {
 	}
 }
 
-// ruleCard is the web interface's .prule: its number, its matchers, and its
+// ruleCard is a rule: its number, its matchers, and its
 // outbound and actions beside them.
 func ruleCard(cx *core.Scope, k *ctl, index func() int, rule func() draftRule, count func() int,
 	edit func(func([]draftRule) []draftRule), kinds, targets func() []ui.Option[string]) core.Node {
@@ -381,7 +381,7 @@ func ruleCard(cx *core.Scope, k *ctl, index func() int, rule func() draftRule, c
 			}
 			return append(opts, opt(cur, cur))
 		}, func() string { return rule().Outbound }, func(v string) { change(func(d *draftRule) { d.Outbound = v }) },
-			0, "rule-outbound", func() string { return t("req.colOut") }),
+			190, "rule-outbound", func() string { return t("req.colOut") }),
 		core.View{Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: 4}, Children: []core.Node{
 			act{Kind: btnQuiet, Small: true, Text: fixed("↑"), Disabled: func() bool { return index() == 0 }, OnPress: func() {
 				i := index()
@@ -409,7 +409,7 @@ func ruleCard(cx *core.Scope, k *ctl, index func() int, rule func() draftRule, c
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			s := core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 10, Background: p.surface,
-				BorderWidth: 1, BorderColor: p.hair, CornerRadius: radius, Padding: core.Edges{Top: 10, Bottom: 10, Left: 12, Right: 12}}
+				BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg, Padding: core.Edges{Top: 10, Bottom: 10, Left: 12, Right: 12}, Shadows: shadowSm(p)}
 			if rule().Disabled {
 				s.Opacity, s.BorderStyle = core.Alpha(0.55), core.BorderDashed
 			}

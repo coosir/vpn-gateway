@@ -83,14 +83,15 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 				s := cardStyle(p)
 				s.Direction, s.AlignItems, s.Gap, s.Cursor = core.Row, core.AlignStart, 10, core.CursorPointer
 				if chosen() {
-					s.BorderColor = p.primary
+					s.BorderColor = p.accent
+					s.Shadows = []core.BoxShadow{core.Ring(1, p.accent)}
 				}
 				return s
 			},
 			Children: []core.Node{
 				radioDot(cx, chosen),
 				core.View{Style: core.Style{Gap: 2, FlexShrink: core.Shrink(1)}, Children: []core.Node{
-					label(cx, func() string { return t(titleKey) }, inkText(13, core.FontWeightBold)),
+					label(cx, func() string { return t(titleKey) }, inkText(13.5, core.FontWeightSemibold)),
 					label(cx, func() string { return t(hintKey) }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.dim} }),
 				}},
 			},
@@ -177,7 +178,7 @@ func serviceCard(cx *core.Scope, k *ctl) core.Node {
 			StyleFunc: func() core.Style {
 				p := pal(cx)
 				s := cardStyle(p)
-				s.Background, s.BorderColor, s.Gap = p.bg, p.hairFirm, 6
+				s.Gap = 6
 				return s
 			},
 			Children: []core.Node{
@@ -189,7 +190,7 @@ func serviceCard(cx *core.Scope, k *ctl) core.Node {
 							return t("service.outdatedBadge")
 						}
 						return t("service.runningShort")
-					}, inkText(12.5, core.FontWeightBold)),
+					}, inkText(12.5, core.FontWeightSemibold)),
 				),
 				label(cx, func() string {
 					v := k.st().Version
@@ -226,14 +227,14 @@ func radioDot(cx *core.Scope, on func() bool) core.Node {
 			s := core.Style{Width: core.Pt(14), Height: core.Pt(14), CornerRadius: 7, BorderWidth: 1, BorderColor: p.hairFirm,
 				Background: p.surface, Margin: core.Edges{Top: 2}, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.Shrink(0)}
 			if on() {
-				s.BorderColor, s.BorderWidth = p.primary, 4
+				s.BorderColor, s.BorderWidth = p.accent, 4
 			}
 			return s
 		},
 	}
 }
 
-// checkbox is a small check box in the primary color.
+// checkbox is a small check box.
 func checkbox(cx *core.Scope, checked func() bool, onChange func(bool), testID string, name func() string) core.Node {
 	return core.View{
 		Role: core.RoleCheckbox, Checked: checked, LabelFunc: name, TestID: testID, Focusable: func() bool { return true },
@@ -241,9 +242,9 @@ func checkbox(cx *core.Scope, checked func() bool, onChange func(bool), testID s
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			s := core.Style{Width: core.Pt(15), Height: core.Pt(15), CornerRadius: 3, BorderWidth: 1, BorderColor: p.hairFirm,
-				Background: p.surface, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Cursor: core.CursorPointer}
+				Background: p.surface, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Cursor: core.CursorPointer, FocusVisible: focusRing(p)}
 			if checked() {
-				s.Background, s.BorderColor = p.primary, p.primary
+				s.Background, s.BorderColor = p.accent, p.accent
 			}
 			return s
 		},

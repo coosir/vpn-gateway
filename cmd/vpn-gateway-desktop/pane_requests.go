@@ -154,9 +154,7 @@ func requestsPane(cx *core.Scope, k *ctl) []core.Node {
 		s := core.Style{Display: core.DisplayGrid, GridTemplateColumns: columns(), ColumnGap: 12, AlignItems: core.AlignCenter,
 			Padding: core.Edges{Top: 8, Bottom: 8, Left: 14, Right: 14}, Borders: core.Edges{Top: 1}, BorderColor: p.hair, MinWidth: core.Pt(0)}
 		if head {
-			s.Background, s.Borders = p.bg, core.Edges{}
-		} else {
-			s.Hover = &core.Style{Background: p.cardHover}
+			s.Background, s.Borders = p.inset, core.Edges{}
 		}
 		return s
 	}

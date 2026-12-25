@@ -9,46 +9,58 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// palette is the console's colors: the web interface's CSS variables, which
-// the window has always been drawn in, light and dark.
+// palette is the console's colors, light and dark: neutral surfaces in
+// layers, hairlines between them, and ink for what is pressed, chosen or
+// filled. Color is left for what it says -- up, waiting, down -- so a state
+// is the only thing on a page that is colored. The neutral values are
+// nsgo-ui's (its playground theme).
 type palette struct {
-	bg, surface, cardHover, hair, hairFirm, ink, dim, faint       core.Color
-	primary, primaryHover, primaryActive                          core.Color
-	primaryBg, primaryBorder, primaryLight                        core.Color
-	live, liveBg, liveBorder, down, downBg, downBorder            core.Color
-	amber, amberBg, amberBorder                                   core.Color
-	heroFrom, heroTo, heroBorder, heroLine, modeActive, modeLine  core.Color
-	railCurrent, railCount, railCountText, veil, shadow, onAccent core.Color
+	// bg is the page, chrome the bar and the rail around it, surface a card
+	// on the page, raised what floats over cards, inset a well in a card.
+	bg, chrome, surface, raised, inset core.Color
+	// hair is the line around a card, hairFirm the one around a control.
+	hair, hairFirm  core.Color
+	ink, dim, faint core.Color
+	// tint is behind what is chosen but not filled, pressed what is held.
+	tint, pressed core.Color
+	// accent fills the one action a page is for, onAccent is drawn on it.
+	accent, accentPressed, onAccent    core.Color
+	halo                               core.Color
+	live, liveBg, liveBorder           core.Color
+	down, downBg, downBorder           core.Color
+	amber, amberBg, amberBorder        core.Color
+	veil                               core.Color
+	shadow, shadowDrop, floatA, floatB core.Color
 }
 
 var lightPalette = palette{
-	bg: rgb(0xf5f7fa), surface: rgb(0xffffff), cardHover: rgb(0xf8fafc),
-	hair: rgb(0xe5e9f0), hairFirm: rgb(0xcbd5e1),
-	ink: rgb(0x1e293b), dim: rgb(0x64748b), faint: rgb(0x94a3b8),
-	primary: rgb(0x2080f0), primaryHover: rgb(0x4098fc), primaryActive: rgb(0x1060c9),
-	primaryBg: rgb(0xeff6ff), primaryBorder: rgb(0xbfdbfe), primaryLight: rgb(0xdbeafe),
-	live: rgb(0x10b981), liveBg: rgb(0xecfdf5), liveBorder: rgb(0xa7f3d0),
-	down: rgb(0xef4444), downBg: rgb(0xfef2f2), downBorder: rgb(0xfecaca),
-	amber: rgb(0xf59e0b), amberBg: rgb(0xfffbeb), amberBorder: rgb(0xfde68a),
-	heroFrom: rgb(0xffffff), heroTo: rgb(0xeff6ff), heroBorder: rgb(0xbfdbfe),
-	heroLine: core.RGBA(0xbfdbfe, 0.6), modeActive: rgb(0x2080f0), modeLine: rgb(0xeff6ff),
-	railCurrent: rgb(0x2080f0), railCount: rgb(0xdbeafe), railCountText: rgb(0x1060c9),
-	veil: core.RGBA(0x0f172a, 0.6), shadow: core.RGBA(0x000000, 0.06), onAccent: rgb(0xffffff),
+	bg: rgb(0xf6f6f8), chrome: rgb(0xf0f0f4), surface: rgb(0xffffff), raised: rgb(0xffffff), inset: rgb(0xf2f2f6),
+	hair: rgb(0xe6e6ec), hairFirm: rgb(0xd4d4dc),
+	ink: rgb(0x111114), dim: rgb(0x666672), faint: rgb(0x8a8a97),
+	tint: rgb(0xeeeef3), pressed: rgb(0xe4e4ec),
+	accent: rgb(0x111114), accentPressed: rgb(0x3a3a40), onAccent: rgb(0xf6f6f8),
+	halo: core.RGBA(0x111114, 0.20),
+	live: rgb(0x0f7b52), liveBg: rgb(0xecf7f1), liveBorder: rgb(0xc5e6d6),
+	down: rgb(0xd92638), downBg: rgb(0xfcf0f1), downBorder: rgb(0xf3cdd1),
+	amber: rgb(0x9a5b00), amberBg: rgb(0xfdf5e6), amberBorder: rgb(0xf0dcb4),
+	veil:   core.RGBA(0x111114, 0.36),
+	shadow: core.RGBA(0x111114, 0.04), shadowDrop: core.RGBA(0x111114, 0.06),
+	floatA: core.RGBA(0x111114, 0.06), floatB: core.RGBA(0x111114, 0.12),
 }
 
 var darkPalette = palette{
-	bg: rgb(0x0f172a), surface: rgb(0x1e293b), cardHover: rgb(0x283548),
-	hair: rgb(0x334155), hairFirm: rgb(0x475569),
-	ink: rgb(0xf1f5f9), dim: rgb(0x94a3b8), faint: rgb(0x64748b),
-	primary: rgb(0x38bdf8), primaryHover: rgb(0x60a5fa), primaryActive: rgb(0x2563eb),
-	primaryBg: rgb(0x172554), primaryBorder: rgb(0x1e40af), primaryLight: rgb(0x1e3a8a),
-	live: rgb(0x34d399), liveBg: rgb(0x064e3b), liveBorder: rgb(0x065f46),
-	down: rgb(0xf87171), downBg: rgb(0x450a0a), downBorder: rgb(0x7f1d1d),
-	amber: rgb(0xfbbf24), amberBg: rgb(0x451a03), amberBorder: rgb(0x78350f),
-	heroFrom: rgb(0x1e293b), heroTo: rgb(0x172554), heroBorder: rgb(0x1e3a8a),
-	heroLine: core.RGBA(0x1e3a8a, 0.6), modeActive: rgb(0x38bdf8), modeLine: rgb(0x172554),
-	railCurrent: rgb(0x38bdf8), railCount: rgb(0x1e40af), railCountText: rgb(0xe0f2fe),
-	veil: core.RGBA(0x0f172a, 0.6), shadow: core.RGBA(0x000000, 0.3), onAccent: rgb(0xffffff),
+	bg: rgb(0x0e0e11), chrome: rgb(0x131317), surface: rgb(0x17171c), raised: rgb(0x1f1f26), inset: rgb(0x25252e),
+	hair: rgb(0x24242d), hairFirm: rgb(0x343440),
+	ink: rgb(0xf2f2f6), dim: rgb(0x90909e), faint: rgb(0x71717f),
+	tint: rgb(0x23232c), pressed: rgb(0x2d2d38),
+	accent: rgb(0xf2f2f6), accentPressed: rgb(0xc4c4c9), onAccent: rgb(0x0e0e11),
+	halo: core.RGBA(0xf2f2f6, 0.24),
+	live: rgb(0x4cc38a), liveBg: rgb(0x14251e), liveBorder: rgb(0x20402f),
+	down: rgb(0xf26b6b), downBg: rgb(0x2b181b), downBorder: rgb(0x4b2529),
+	amber: rgb(0xe9b04a), amberBg: rgb(0x292113), amberBorder: rgb(0x473718),
+	veil:   core.RGBA(0x050508, 0.68),
+	shadow: core.RGBA(0x000000, 0.24), shadowDrop: core.RGBA(0x000000, 0.28),
+	floatA: core.RGBA(0x000000, 0.36), floatB: core.RGBA(0x000000, 0.56),
 }
 
 func rgb(v uint32) core.Color { return core.RGB(v) }
@@ -62,18 +74,62 @@ func pal(cx *core.Scope) palette {
 	return lightPalette
 }
 
-// Radii and the monospace face, as the web interface's variables had them.
+// Radii, control heights and the monospace face.
 const (
-	radiusSm core.Points = 6
-	radius   core.Points = 8
-	radiusLg core.Points = 12
-	radiusXl core.Points = 16
+	radiusSm core.Points = 6  // badges, small marks
+	radius   core.Points = 8  // controls
+	radiusLg core.Points = 12 // cards and what floats
+	heightSm core.Points = 24
+	heightMd core.Points = 32
+	heightLg core.Points = 38
 	mono                 = "monospace"
 )
 
 // shadowSm is the faint lift every card has.
 func shadowSm(p palette) []core.BoxShadow {
-	return []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 2, Color: p.shadow}}
+	return []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: p.shadow}}
+}
+
+// shadowControl is the fainter one under a control's edge.
+func shadowControl(p palette) []core.BoxShadow {
+	return []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 2, Color: p.shadowDrop}}
+}
+
+// shadowFloat is under what floats over the page.
+func shadowFloat(p palette) []core.BoxShadow {
+	return []core.BoxShadow{
+		{Offset: core.Point{Y: 2}, Blur: 6, Spread: -1, Color: p.floatA},
+		{Offset: core.Point{Y: 12}, Blur: 28, Spread: -6, Color: p.floatB},
+	}
+}
+
+// focusRing is around what the keyboard is on, and only then.
+func focusRing(p palette) *core.Style {
+	return &core.Style{OutlineWidth: 3, OutlineOffset: 2, OutlineColor: p.halo}
+}
+
+// consoleTheme is the palette as nsgo's own controls -- selects and their
+// lists, scroll bars, spinners -- read it, so they match what is drawn here.
+func consoleTheme() *core.Theme {
+	th := core.DefaultTheme().Clone()
+	th.Radius = radius
+	apply := func(to *core.Palette, p palette, track, knob core.Color) {
+		to.Background, to.Surface, to.SurfaceHover, to.SurfacePressed = p.bg, p.surface, p.tint, p.pressed
+		to.Border, to.Text, to.TextMuted = p.hairFirm, p.ink, p.dim
+		to.Accent, to.AccentHover, to.AccentPressed, to.AccentText = p.accent, p.accent, p.accentPressed, p.onAccent
+		to.Danger, to.Warning, to.Success = p.down, p.amber, p.live
+		to.Selection, to.Focus, to.Scrollbar = p.halo, p.halo, p.ink.Faded(0.26)
+		for name, c := range map[string]core.Color{
+			"chrome": p.chrome, "inset": p.inset, "raised": p.raised, "field": p.surface, "fieldBorder": p.hairFirm,
+			"line": p.hair, "faint": p.faint, "accentFill": p.accent, "light": p.ink, "onLight": p.bg,
+			"track": track, "knob": knob, "code": p.ink, "down": p.down,
+		} {
+			to.SetColor(name, c)
+		}
+	}
+	apply(&th.Light, lightPalette, lightPalette.hairFirm, lightPalette.surface)
+	apply(&th.Dark, darkPalette, rgb(0x4c4c53), darkPalette.surface)
+	return th
 }
 
 // Themes, as the bar's button cycles through them.

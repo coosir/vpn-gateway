@@ -254,8 +254,8 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 								return core.Style{
 									Position: core.Absolute, Left: core.Pt(x - d/2), Top: core.Pt(y - d/2),
 									Width: core.Pt(d), Height: core.Pt(d), CornerRadius: d / 2, PointerEvents: core.PointerEventsNone,
-									Background: core.RGBA(0x1890ff, 0.9), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-									Shadows: []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 4, Color: core.RGBA(0, 0.4)}},
+									Background: rgb(0x111114), BorderWidth: 1, BorderColor: rgb(0xffffff), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+									Shadows: shadowFloat(lightPalette),
 								}
 							},
 							Children: []core.Node{
@@ -284,7 +284,7 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 				},
 				StyleFunc: func() core.Style {
 					p := pal(cx)
-					s := core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12}, Background: p.primaryBg, CornerRadius: radius}
+					s := core.Style{Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12}, Background: p.inset, CornerRadius: radius}
 					if prompt().URL != "" {
 						s.Cursor = core.CursorPointer
 					}
@@ -295,7 +295,9 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 						return u
 					}
 					return t("prompt.vnc")
-				}, func(p palette) core.Style { return core.Style{FontSize: 12, Color: p.primary} })},
+				}, func(p palette) core.Style {
+					return core.Style{FontSize: 12, Color: p.ink, TextDecoration: core.TextDecorationUnderline}
+				})},
 			}
 		},
 	}
@@ -322,7 +324,7 @@ func promptDialog(cx *core.Scope, k *ctl) core.Node {
 		return []core.Node{
 			row(8,
 				badge(cx, func() string { p := prompt(); return p.Tunnel + " · " + p.Type }, fixed(tagAmber), false),
-				growing(label(cx, title, inkText(16, core.FontWeightBold))),
+				growing(label(cx, title, inkText(16, core.FontWeightSemibold))),
 			),
 			label(cx, explain, func(p palette) core.Style {
 				c := p.dim

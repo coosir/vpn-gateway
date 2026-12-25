@@ -5,7 +5,6 @@ package main
 import (
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -26,8 +25,8 @@ const (
 	paneSettings = "settings"
 )
 
-// topBar is the web interface's .bar: the brand, the connection's pill, and
-// the language and theme buttons.
+// topBar is the brand, the connection's pill, and the language and theme
+// buttons.
 func topBar(cx *core.Scope, state *core.Signal[*connState], prefs *uiPrefs) core.Node {
 	t := prefs.t
 	phase := func() client.Phase { return shownPhase(state.Get().State) }
@@ -36,22 +35,20 @@ func topBar(cx *core.Scope, state *core.Signal[*connState], prefs *uiPrefs) core
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, Height: core.Pt(52),
-				Padding: core.Edges{Left: 20, Right: 20}, Background: p.surface,
-				Borders: core.Edges{Bottom: 1}, BorderColor: p.hair, Shadows: shadowSm(p), ZIndex: 30}
+				Padding: core.Edges{Left: 20, Right: 20}, Background: p.chrome,
+				Borders: core.Edges{Bottom: 1}, BorderColor: p.hair, ZIndex: 30}
 		},
 		Children: []core.Node{
 			row(10,
 				core.View{
 					StyleFunc: func() core.Style {
 						p := pal(cx)
-						return core.Style{Width: core.Pt(26), Height: core.Pt(26), CornerRadius: 6,
-							Gradients:  []core.Gradient{core.LinearGradient(135, p.primary, p.primaryActive)},
-							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-							Shadows: []core.BoxShadow{{Offset: core.Point{Y: 2}, Blur: 6, Color: core.RGBA(0x2080f0, 0.3)}}}
+						return core.Style{Width: core.Pt(26), Height: core.Pt(26), CornerRadius: radiusSm, Background: p.accent,
+							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
 					},
 					Children: []core.Node{icon(cx, "brand", 15, func(p palette) core.Color { return p.onAccent })},
 				},
-				label(cx, fixed("vpn-gateway"), inkText(14, core.FontWeightBold)),
+				label(cx, fixed("vpn-gateway"), inkText(14, core.FontWeightSemibold)),
 			),
 			core.Show{When: attached, Then: func(cx *core.Scope) core.Node {
 				return core.View{
@@ -59,14 +56,15 @@ func topBar(cx *core.Scope, state *core.Signal[*connState], prefs *uiPrefs) core
 					StyleFunc: func() core.Style {
 						p := pal(cx)
 						s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-							Padding: core.Edges{Top: 3, Bottom: 3, Left: 10, Right: 10}, CornerRadius: 20, Background: p.hair}
+							Padding: core.Edges{Top: 3, Bottom: 3, Left: 10, Right: 10}, CornerRadius: 20,
+							BorderWidth: 1, BorderColor: p.hairFirm, Background: p.surface}
 						switch phase() {
 						case client.PhaseConnected:
-							s.Background, s.BorderWidth, s.BorderColor = p.liveBg, 1, p.liveBorder
+							s.Background, s.BorderColor = p.liveBg, p.liveBorder
 						case client.PhaseConnecting:
-							s.Background, s.BorderWidth, s.BorderColor = p.amberBg, 1, p.amberBorder
+							s.Background, s.BorderColor = p.amberBg, p.amberBorder
 						case client.PhaseFailed:
-							s.Background, s.BorderWidth, s.BorderColor = p.downBg, 1, p.downBorder
+							s.Background, s.BorderColor = p.downBg, p.downBorder
 						}
 						return s
 					},
@@ -75,7 +73,7 @@ func topBar(cx *core.Scope, state *core.Signal[*connState], prefs *uiPrefs) core
 							return core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 3.5, Background: pillColor(pal(cx), phase())}
 						}},
 						label(cx, func() string { return phaseText(t, phase()) }, func(p palette) core.Style {
-							return core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: pillColor(p, phase())}
+							return core.Style{FontSize: 11.5, FontWeight: core.FontWeightMedium, Color: pillColor(p, phase())}
 						}),
 					},
 				}
@@ -110,20 +108,19 @@ func barButton(cx *core.Scope, iconName string, text, name func() string, testID
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-				Padding: core.Edges{Top: 6, Bottom: 6, Left: 12, Right: 12}, CornerRadius: radius,
-				BorderWidth: 1, BorderColor: p.hairFirm, Background: p.surface, Cursor: core.CursorPointer,
-				Transition: core.Transition{Duration: 150 * time.Millisecond},
-				Hover:      &core.Style{BorderColor: p.primary, Background: p.primaryBg}}
+				MinHeight: core.Pt(30), Padding: core.Edges{Left: 11, Right: 11}, CornerRadius: radius,
+				BorderWidth: 1, BorderColor: p.hairFirm, Background: p.surface, Shadows: shadowControl(p), Cursor: core.CursorPointer,
+				Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 		},
 		Children: []core.Node{
-			icon(cx, iconName, 14, func(p palette) core.Color { return p.ink }),
-			label(cx, text, inkText(12, core.FontWeightMedium)),
+			icon(cx, iconName, 14, func(p palette) core.Color { return p.dim }),
+			label(cx, text, inkText(12.5, core.FontWeightMedium)),
 		},
 	}
 }
 
 // attachedView is the console of a service that is answering: the rail of
-// panes beside the pane showing, drawn as the web interface drew them.
+// panes beside the pane showing.
 func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs *uiPrefs) core.Node {
 	k := &ctl{
 		app:     cx,
@@ -169,16 +166,15 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 		}}
 }
 
-// rail is the web interface's .rail: the panes in their groups, with counts,
-// and what is in effect under them.
+// rail is the panes in their groups, with counts, and what is in effect under
+// them.
 func rail(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
 	group := func(text func() string, extra ...core.Node) core.Node {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
 			Padding: core.Edges{Top: 8, Bottom: 4, Left: 12, Right: 12}}, Children: append([]core.Node{
 			label(cx, text, func(p palette) core.Style {
-				return core.Style{FontSize: 10, FontWeight: core.FontWeightBold, Color: p.faint,
-					TextTransform: core.TextTransformUppercase, LetterSpacingEm: 0.08}
+				return core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: p.faint}
 			}),
 		}, extra...)}
 	}
@@ -187,16 +183,16 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 		children := []core.Node{
 			core.Icon{SVG: webIcon(iconName), StyleFunc: func() core.Style {
 				p := pal(cx)
-				s := core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: p.dim, Opacity: core.Alpha(0.75)}
+				s := core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: p.dim}
 				if current() {
-					s.Color, s.Opacity = p.railCurrent, core.Alpha(1)
+					s.Color = p.onAccent
 				}
 				return s
 			}},
 			growing(label(cx, func() string { return t(textKey) }, func(p palette) core.Style {
-				s := core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p.dim}
+				s := core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.dim}
 				if current() {
-					s.Color, s.FontWeight = p.railCurrent, core.FontWeightSemibold
+					s.Color = p.onAccent
 				}
 				return s
 			})),
@@ -205,15 +201,15 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 			children = append(children, core.Show{When: func() bool { return count() > 0 }, Then: func(cx *core.Scope) core.Node {
 				return core.View{StyleFunc: func() core.Style {
 					p := pal(cx)
-					s := core.Style{Padding: core.Edges{Top: 1, Bottom: 1, Left: 6, Right: 6}, CornerRadius: 10, Background: p.hair}
+					s := core.Style{Padding: core.Edges{Top: 1, Bottom: 1, Left: 6, Right: 6}, CornerRadius: 10, Background: p.pressed}
 					if current() {
-						s.Background = p.railCount
+						s.Background = p.accentPressed
 					}
 					return s
 				}, Children: []core.Node{label(cx, func() string { return strconv.Itoa(count()) }, func(p palette) core.Style {
 					s := core.Style{FontSize: 11, FontFamily: mono, Color: p.dim}
 					if current() {
-						s.Color = p.railCountText
+						s.Color = p.onAccent
 					}
 					return s
 				})}}
@@ -226,11 +222,10 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 			StyleFunc: func() core.Style {
 				p := pal(cx)
 				s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-					Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12}, CornerRadius: radius, Cursor: core.CursorPointer,
-					Transition: core.Transition{Duration: 150 * time.Millisecond},
-					Hover:      &core.Style{Background: p.bg}}
+					MinHeight: core.Pt(34), Padding: core.Edges{Left: 12, Right: 12}, CornerRadius: radius, Cursor: core.CursorPointer,
+					Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 				if current() {
-					s.Background, s.Hover = p.primaryBg, nil
+					s.Background, s.Active = p.accent, nil
 				}
 				return s
 			},
@@ -274,7 +269,7 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			return core.Style{Width: core.Pt(210), FlexShrink: core.Shrink(0), Background: p.surface,
+			return core.Style{Width: core.Pt(210), FlexShrink: core.Shrink(0), Background: p.chrome,
 				Borders: core.Edges{Right: 1}, BorderColor: p.hair}
 		},
 		Children: []core.Node{

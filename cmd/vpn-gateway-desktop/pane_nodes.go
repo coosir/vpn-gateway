@@ -72,17 +72,17 @@ func nodesPane(cx *core.Scope, k *ctl) []core.Node {
 			StyleFunc: func() core.Style {
 				p := pal(cx)
 				s := core.Style{Padding: core.Edges{Top: 4, Bottom: 4, Left: 12, Right: 12}, CornerRadius: 999,
-					BorderWidth: 1, BorderColor: p.hair, Background: p.bg, Cursor: core.CursorPointer,
-					Hover: &core.Style{BorderColor: p.primaryBorder}}
+					BorderWidth: 1, BorderColor: p.hairFirm, Background: p.surface, Cursor: core.CursorPointer,
+					Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 				if active() {
-					s.Background, s.BorderColor = p.primaryBg, p.primaryBorder
+					s.Background, s.BorderColor, s.Active = p.accent, p.accent, nil
 				}
 				return s
 			},
 			Children: []core.Node{label(cx, func() string { return t(textKey) }, func(p palette) core.Style {
 				s := core.Style{FontSize: 12, Color: p.ink}
 				if active() {
-					s.Color, s.FontWeight = p.primary, core.FontWeightSemibold
+					s.Color = p.onAccent
 				}
 				return s
 			})},
@@ -228,7 +228,7 @@ type pendingDelete struct {
 	do   func(ctx context.Context, a *api) error
 }
 
-// subCard is the web interface's .sub-card.
+// subCard is a subscription: where it comes from and what is left of it.
 func subCard(cx *core.Scope, k *ctl, n *core.Signal[note], item func() client.Subscription,
 	editing *core.Signal[*client.Subscription], confirm *core.Signal[*pendingDelete]) core.Node {
 	t := k.t
@@ -282,7 +282,7 @@ func subCard(cx *core.Scope, k *ctl, n *core.Signal[note], item func() client.Su
 							return core.Style{Height: core.Pt(6), CornerRadius: 3, Background: pal(cx).hair, Overflow: core.Hidden}
 						}, Children: []core.Node{core.View{StyleFunc: func() core.Style {
 							p := pal(cx)
-							c := p.primary
+							c := p.accent
 							switch {
 							case pct() >= 100:
 								c = p.down
@@ -312,7 +312,7 @@ func subCard(cx *core.Scope, k *ctl, n *core.Signal[note], item func() client.Su
 	}
 }
 
-// nodeTile is the web interface's .node-tile.
+// nodeTile is a node to choose.
 func nodeTile(cx *core.Scope, k *ctl, item func() vgui.NodeView, selectProxy func(string), ping func(string, *core.Signal[bool]),
 	editing *core.Signal[*client.CustomNode], confirm *core.Signal[*pendingDelete]) core.Node {
 	t := k.t
@@ -342,11 +342,10 @@ func nodeTile(cx *core.Scope, k *ctl, item func() vgui.NodeView, selectProxy fun
 			p := pal(cx)
 			s := core.Style{Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
 				Padding: core.Edges{Top: 10, Bottom: 10, Left: 12, Right: 12}, Gap: 6, Shadows: shadowSm(p), MinWidth: core.Pt(0),
-				Cursor: core.CursorPointer, Hover: &core.Style{BorderColor: p.hairFirm}}
+				Cursor: core.CursorPointer, Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 			if active() {
-				s.BorderColor = p.primary
-				s.Shadows = []core.BoxShadow{{Spread: 3, Color: core.RGBA(0x2080f0, 0.18)}}
-				s.Hover = nil
+				s.BorderColor = p.accent
+				s.Shadows = []core.BoxShadow{core.Ring(1, p.accent)}
 			}
 			if unsupported() {
 				s.Opacity, s.Cursor = core.Alpha(0.55), core.CursorNotAllowed

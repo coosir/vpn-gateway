@@ -9,8 +9,9 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// The console's controls, drawn as the web interface drew them: the same
-// buttons, switches, badges, cards and fields, in the same palette.
+// The console's controls: buttons, switches, badges, cards and fields, drawn
+// from the palette. None of them answers to the pointer passing over it; they
+// answer to being pressed, and to the keyboard's focus.
 
 // textStyle is a line of text's style, built from the palette showing.
 type textStyle func(p palette) core.Style
@@ -79,7 +80,8 @@ func icon(cx *core.Scope, name string, size core.Points, color func(palette) cor
 	}}
 }
 
-// btnKind is a button's look: .act, .act.primary, .act.danger, .act.quiet.
+// btnKind is a button's look: outlined, filled for the one action a card is
+// for, outlined in red for what cannot be undone, or bare.
 type btnKind uint8
 
 const (
@@ -89,7 +91,7 @@ const (
 	btnQuiet
 )
 
-// act is the web interface's button.act.
+// act is a button.
 type act struct {
 	Text     func() string
 	Kind     btnKind
@@ -123,49 +125,46 @@ func (b act) Render(cx *core.Scope) core.Node {
 			p := pal(cx)
 			s := core.Style{
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6,
-				Padding:      core.Edges{Top: 6, Bottom: 6, Left: 14, Right: 14},
+				MinHeight: core.Pt(heightMd), Padding: core.Edges{Left: 14, Right: 14},
 				CornerRadius: radius, BorderWidth: 1, BorderColor: p.hairFirm, Background: p.surface,
-				Cursor: core.CursorPointer, FlexShrink: core.Shrink(0),
-				Transition: core.Transition{Duration: 150 * time.Millisecond},
-				Hover:      &core.Style{BorderColor: p.primary, Background: p.primaryBg},
-				Active:     &core.Style{Transform: core.Transform{Scale: 0.98}},
+				Shadows: shadowControl(p), Cursor: core.CursorPointer, FlexShrink: core.Shrink(0),
+				Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p),
 			}
 			if b.Small {
-				s.Padding = core.Edges{Top: 3, Bottom: 3, Left: 8, Right: 8}
+				s.MinHeight, s.CornerRadius, s.Padding = core.Pt(heightSm), radiusSm, core.Edges{Left: 8, Right: 8}
 			}
 			switch b.Kind {
 			case btnPrimary:
-				s.Background, s.BorderColor = p.primary, p.primary
-				s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: core.RGBA(0x2080f0, 0.3)}}
-				s.Hover = &core.Style{Background: p.primaryHover, BorderColor: p.primaryHover}
-				s.Active = &core.Style{Background: p.primaryActive}
+				s.Background, s.BorderColor = p.accent, p.accent
+				s.Active = &core.Style{Background: p.accentPressed, BorderColor: p.accentPressed}
 			case btnDanger:
-				s.Background, s.BorderColor = p.downBg, p.downBorder
-				s.Hover = &core.Style{Background: p.down, BorderColor: p.down}
+				s.BorderColor = p.downBorder
+				s.Active = &core.Style{Background: p.downBg}
 			case btnQuiet:
-				s.Background, s.BorderColor = core.RGBA(0, 0), core.RGBA(0, 0)
+				// No border rather than a transparent one, which nsgo takes for
+				// one whose color was not said and draws in the text's.
+				s.Background, s.BorderWidth, s.Shadows = core.RGBA(0, 0), 0, nil
 				if !b.Small {
-					s.Padding = core.Edges{Top: 5, Bottom: 5, Left: 10, Right: 10}
+					s.Padding = core.Edges{Left: 10, Right: 10}
 				}
-				s.Hover = &core.Style{Background: p.hair}
 			}
 			if off() {
 				s.Opacity = core.Alpha(0.45)
 				s.Cursor = core.CursorNotAllowed
-				s.Hover, s.Active = nil, nil
+				s.Active = nil
 			}
 			return s
 		},
 		Children: []core.Node{
 			core.Text{ContentFunc: b.Text, StyleFunc: func() core.Style {
 				p := pal(cx)
-				s := core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p.ink}
+				s := core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p.ink}
 				if b.Small {
 					s.FontSize = 11
 				}
 				switch b.Kind {
 				case btnPrimary:
-					s.Color, s.FontWeight = p.onAccent, core.FontWeightSemibold
+					s.Color = p.onAccent
 				case btnDanger:
 					s.Color = p.down
 				case btnQuiet:
@@ -177,7 +176,7 @@ func (b act) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// onOff is the web interface's .switch: a track and a sliding knob.
+// onOff is a switch: a track and a sliding knob.
 type onOff struct {
 	Checked  func() bool
 	OnChange func(bool)
@@ -213,12 +212,12 @@ func (s onOff) Render(cx *core.Scope) core.Node {
 			p := pal(cx)
 			bg := p.hairFirm
 			if s.Checked() {
-				bg = p.primary
+				bg = p.accent
 			}
 			st := core.Style{
 				Width: core.Pt(40 * scale), Height: core.Pt(22 * scale), CornerRadius: 11 * scale,
 				Background: bg, Cursor: core.CursorPointer, FlexShrink: core.Shrink(0),
-				Transition: core.Transition{Duration: 220 * time.Millisecond},
+				Transition: core.Transition{Duration: 160 * time.Millisecond}, FocusVisible: focusRing(p),
 			}
 			if off() {
 				st.Opacity, st.Cursor = core.Alpha(0.45), core.CursorNotAllowed
@@ -226,22 +225,22 @@ func (s onOff) Render(cx *core.Scope) core.Node {
 			return st
 		},
 		Children: []core.Node{core.View{StyleFunc: func() core.Style {
-			left := 3 * scale
+			p := pal(cx)
+			left, knob := 3*scale, rgb(0xffffff)
 			if s.Checked() {
-				left += 18 * scale
+				left, knob = left+18*scale, p.onAccent
 			}
 			return core.Style{
 				Position: core.Absolute, Top: core.Pt(3 * scale), Left: core.Pt(left),
 				Width: core.Pt(16 * scale), Height: core.Pt(16 * scale), CornerRadius: 8 * scale,
-				Background: rgb(0xffffff),
-				Shadows:    []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: core.RGBA(0, 0.25)}},
-				Transition: core.Transition{Duration: 220 * time.Millisecond},
+				Background: knob, Shadows: shadowControl(p),
+				Transition: core.Transition{Duration: 160 * time.Millisecond},
 			}
 		}}},
 	}
 }
 
-// Badge kinds, as the web interface's .badge classes.
+// Badge kinds: plain, outlined in ink, and the three states.
 const (
 	tagPlain   = ""
 	tagPrimary = "primary"
@@ -250,22 +249,22 @@ const (
 	tagAmber   = "amber"
 )
 
-// badge is the web interface's .badge.
+// badge is a word or two about what it sits beside.
 func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			s := core.Style{Padding: core.Edges{Top: 2, Bottom: 2, Left: 7, Right: 7}, CornerRadius: 4,
-				Background: p.hair, AlignSelf: core.AlignCenter, FlexShrink: core.Shrink(0)}
+			s := core.Style{Padding: core.Edges{Top: 2, Bottom: 2, Left: 7, Right: 7}, CornerRadius: radiusSm,
+				BorderWidth: 1, BorderColor: p.inset, Background: p.inset, AlignSelf: core.AlignCenter, FlexShrink: core.Shrink(0)}
 			switch kind() {
 			case tagPrimary:
-				s.Background, s.BorderWidth, s.BorderColor = p.primaryBg, 1, p.primaryBorder
+				s.Background, s.BorderColor = p.surface, p.hairFirm
 			case tagLive:
-				s.Background, s.BorderWidth, s.BorderColor = p.liveBg, 1, p.liveBorder
+				s.Background, s.BorderColor = p.liveBg, p.liveBorder
 			case tagDown:
-				s.Background, s.BorderWidth, s.BorderColor = p.downBg, 1, p.downBorder
+				s.Background, s.BorderColor = p.downBg, p.downBorder
 			case tagAmber:
-				s.Background, s.BorderWidth, s.BorderColor = p.amberBg, 1, p.amberBorder
+				s.Background, s.BorderColor = p.amberBg, p.amberBorder
 			}
 			return s
 		},
@@ -274,7 +273,7 @@ func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) 
 			c := p.dim
 			switch kind() {
 			case tagPrimary:
-				c = p.primary
+				c = p.ink
 			case tagLive:
 				c = p.live
 			case tagDown:
@@ -282,7 +281,7 @@ func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) 
 			case tagAmber:
 				c = p.amber
 			}
-			s := core.Style{FontSize: 10.5, FontWeight: core.FontWeightSemibold, Color: c}
+			s := core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: c}
 			if isMono {
 				s.FontFamily = mono
 			}
@@ -291,12 +290,11 @@ func badge(cx *core.Scope, text func() string, kind func() string, isMono bool) 
 	}
 }
 
-// cardStyle is the web interface's .card.
+// cardStyle is a card: a surface with a hairline around it.
 func cardStyle(p palette) core.Style {
 	return core.Style{
 		Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
 		Padding: core.Edges{Top: 18, Bottom: 18, Left: 20, Right: 20}, Shadows: shadowSm(p),
-		Hover: &core.Style{BorderColor: p.hairFirm},
 	}
 }
 
@@ -304,30 +302,29 @@ func card(cx *core.Scope, children ...core.Node) core.Node {
 	return core.View{StyleFunc: func() core.Style { return cardStyle(pal(cx)) }, Children: children}
 }
 
-// cardTitle is .card-title.
+// cardTitle is a card's heading.
 func cardTitle(cx *core.Scope, text func() string) core.Text {
-	return label(cx, text, inkText(13.5, core.FontWeightBold))
+	return label(cx, text, inkText(14, core.FontWeightSemibold))
 }
 
-// paneHeader is a pane's h2 and the line under it.
+// paneHeader is a pane's title and the line under it.
 func paneHeader(cx *core.Scope, title, sub func() string) core.Node {
 	return core.View{Style: core.Style{Gap: 5, Margin: core.Edges{Bottom: 6}}, Children: []core.Node{
-		label(cx, title, inkText(18, core.FontWeightBold)),
+		label(cx, title, inkText(20, core.FontWeightSemibold)),
 		label(cx, sub, func(p palette) core.Style {
-			return core.Style{FontSize: 12.5, Color: p.dim, MaxWidth: core.Pt(620)}
+			return core.Style{FontSize: 13, Color: p.dim, MaxWidth: core.Pt(620)}
 		}),
 	}}
 }
 
-// sectionLabel is the small upper-case heading over a list.
+// sectionLabel is the small heading over a list.
 func sectionLabel(cx *core.Scope, text func() string) core.Text {
 	return label(cx, text, func(p palette) core.Style {
-		return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: p.dim,
-			TextTransform: core.TextTransformUppercase, LetterSpacingEm: 0.06}
+		return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p.ink}
 	})
 }
 
-// field is a text field in the web interface's look.
+// field is a text field.
 type field struct {
 	Value       func() string
 	OnChange    func(string)
@@ -353,11 +350,12 @@ func (f field) Render(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			p := pal(cx)
 			s := core.Style{
-				FontSize: 12.5, Color: p.ink, Background: p.surface, PlaceholderColor: p.faint,
-				BorderWidth: 1, BorderColor: p.hairFirm, CornerRadius: radius,
+				FontSize: 13, Color: p.ink, Background: p.surface, PlaceholderColor: p.faint,
+				SelectionColor: p.halo, CaretColor: p.accent,
+				BorderWidth: 1, BorderColor: p.hairFirm, CornerRadius: radius, MinHeight: core.Pt(heightMd),
 				Padding: core.Edges{Top: 7, Bottom: 7, Left: 11, Right: 11}, MinWidth: core.Pt(0), FlexGrow: 1, FlexShrink: core.Shrink(1),
-				Focus: &core.Style{BorderColor: p.primary,
-					Shadows: []core.BoxShadow{{Spread: 3, Color: core.RGBA(0x2080f0, 0.18)}}},
+				// A field is typed in, so it shows its focus however it got it.
+				Focus: &core.Style{BorderColor: p.accent, Shadows: []core.BoxShadow{core.Ring(3, p.halo)}},
 			}
 			if f.Mono {
 				s.FontFamily, s.FontSize = mono, 12
@@ -383,13 +381,13 @@ func (f field) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// choice is a select in the web interface's look.
+// choice is a select.
 func choice[T comparable](cx *core.Scope, options func() []ui.Option[T], value func() T, onChange func(T), width core.Points, testID string, name func() string) core.Node {
 	s := ui.Select[T]{OptionsFunc: options, Value: value, OnChange: onChange, TestID: testID, LabelFunc: name}
 	if width > 0 {
-		s.Style = core.Style{Width: core.Pt(width)}
+		s.Style = core.Style{Width: core.Pt(width), MinHeight: core.Pt(heightMd)}
 	} else {
-		s.Style = core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}
+		s.Style = core.Style{FlexGrow: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(heightMd)}
 	}
 	return s
 }
@@ -398,7 +396,7 @@ func choice[T comparable](cx *core.Scope, options func() []ui.Option[T], value f
 func opt[T comparable](v T, text string) ui.Option[T] { return ui.Option[T]{Value: v, Label: text} }
 
 // note is the line beside a toolbar's buttons that says how its last action
-// went, as the web interface's .note.
+// went.
 type note struct {
 	Text string
 	Kind string // "", "good" or "bad"
@@ -418,7 +416,8 @@ func noteView(cx *core.Scope, n *core.Signal[note]) core.Text {
 	}}
 }
 
-// banner is the web interface's .alert-banner, shown while when holds.
+// banner is something to know before the rest of the page, shown while when
+// holds.
 func banner(cx *core.Scope, kind string, when func() bool, text func() string) core.Node {
 	return core.Show{When: when, Then: func(cx *core.Scope) core.Node {
 		return core.View{StyleFunc: func() core.Style {
@@ -428,7 +427,7 @@ func banner(cx *core.Scope, kind string, when func() bool, text func() string) c
 			case "danger":
 				bg, border = p.downBg, p.downBorder
 			case "info":
-				bg, border = p.primaryBg, p.primaryBorder
+				bg, border = p.surface, p.hairFirm
 			}
 			return core.Style{Padding: core.Edges{Top: 10, Bottom: 10, Left: 14, Right: 14}, CornerRadius: radius,
 				Background: bg, BorderWidth: 1, BorderColor: border}
@@ -438,9 +437,9 @@ func banner(cx *core.Scope, kind string, when func() bool, text func() string) c
 			case "danger":
 				c = p.down
 			case "info":
-				c = p.primary
+				c = p.ink
 			}
-			return core.Style{FontSize: 12, Color: c}
+			return core.Style{FontSize: 12.5, Color: c}
 		})}}
 	}}
 }
@@ -449,35 +448,35 @@ func banner(cx *core.Scope, kind string, when func() bool, text func() string) c
 func emptyState(cx *core.Scope, text func() string) core.Node {
 	return core.View{StyleFunc: func() core.Style {
 		p := pal(cx)
-		return core.Style{BorderWidth: 2, BorderStyle: core.BorderDashed, BorderColor: p.hairFirm, CornerRadius: radiusLg,
+		return core.Style{BorderWidth: 1, BorderStyle: core.BorderDashed, BorderColor: p.hairFirm, CornerRadius: radiusLg,
 			Padding: core.Edges{Top: 36, Bottom: 36, Left: 20, Right: 20}, AlignItems: core.AlignCenter}
 	}, Children: []core.Node{label(cx, text, func(p palette) core.Style {
 		return core.Style{FontSize: 13, Color: p.dim, TextAlign: core.TextAlignCenter}
 	})}}
 }
 
-// checkRow is the web interface's .check-row: a title and a hint beside a
-// switch, on the page's background.
+// checkRow is a title and a hint beside a switch, in a well of the card it is
+// on.
 func checkRow(cx *core.Scope, title, hint func() string, control core.Node) core.Node {
 	return core.View{StyleFunc: func() core.Style {
 		p := pal(cx)
 		return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
-			Padding: core.Edges{Top: 10, Bottom: 10, Left: 14, Right: 14}, Background: p.bg,
-			CornerRadius: radius, BorderWidth: 1, BorderColor: p.hair}
+			Padding: core.Edges{Top: 10, Bottom: 10, Left: 14, Right: 14}, Background: p.inset,
+			CornerRadius: radius}
 	}, Children: []core.Node{
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), Gap: 2}, Children: []core.Node{
-			label(cx, title, inkText(12.5, core.FontWeightBold)),
-			label(cx, hint, dimText(11)),
+			label(cx, title, inkText(13, core.FontWeightMedium)),
+			label(cx, hint, dimText(11.5)),
 		}},
 		control,
 	}}
 }
 
-// formField is .field: a label over a control, a hint under it.
+// formField is a label over a control, with a hint under it.
 func formField(cx *core.Scope, title func() string, hint func() string, control core.Node) core.Node {
 	children := []core.Node{}
 	if title != nil {
-		children = append(children, label(cx, title, inkText(12, core.FontWeightSemibold)))
+		children = append(children, label(cx, title, inkText(12.5, core.FontWeightMedium)))
 	}
 	children = append(children, control)
 	if hint != nil {
@@ -488,8 +487,7 @@ func formField(cx *core.Scope, title func() string, hint func() string, control 
 	return core.View{Style: core.Style{Gap: 6, MaxWidth: core.Pt(640)}, Children: children}
 }
 
-// modal is the web interface's .veil and .prompt-box: a box over the dimmed
-// window, shown while open holds.
+// modal is a box over the dimmed window, shown while open holds.
 func modal(cx *core.Scope, open func() bool, width core.Points, testID string, children func(cx *core.Scope) []core.Node) core.Node {
 	return core.Show{When: open, Then: func(cx *core.Scope) core.Node {
 		return core.View{
@@ -504,9 +502,9 @@ func modal(cx *core.Scope, open func() bool, width core.Points, testID string, c
 				OnPress: func(core.PressEvent) {},
 				StyleFunc: func() core.Style {
 					p := pal(cx)
-					return core.Style{Width: core.Pt(width), MaxWidth: core.Pct(100), Background: p.surface,
-						BorderWidth: 1, BorderColor: p.hairFirm, CornerRadius: radiusXl, Padding: core.All(24), Gap: 14,
-						Shadows: []core.BoxShadow{{Offset: core.Point{Y: 12}, Blur: 24, Spread: -4, Color: core.RGBA(0, 0.25)}}}
+					return core.Style{Width: core.Pt(width), MaxWidth: core.Pct(100), Background: p.raised,
+						BorderWidth: 1, BorderColor: p.hairFirm, CornerRadius: radiusLg, Padding: core.All(24), Gap: 14,
+						Shadows: shadowFloat(p)}
 				},
 				Children: children(cx),
 			}}}},
@@ -516,12 +514,12 @@ func modal(cx *core.Scope, open func() bool, width core.Points, testID string, c
 
 // modalTitle is a modal's heading.
 func modalTitle(cx *core.Scope, text func() string) core.Text {
-	return label(cx, text, inkText(16, core.FontWeightBold))
+	return label(cx, text, inkText(16, core.FontWeightSemibold))
 }
 
 // smallLabel is the label over a field in a modal's form.
 func smallLabel(cx *core.Scope, text func() string) core.Text {
 	return label(cx, text, func(p palette) core.Style {
-		return core.Style{FontSize: 11.5, FontWeight: core.FontWeightSemibold, Color: p.dim}
+		return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p.dim}
 	})
 }

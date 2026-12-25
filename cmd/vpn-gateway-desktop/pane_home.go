@@ -5,14 +5,13 @@ package main
 import (
 	"context"
 	"strconv"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 )
 
-// homePane is the web interface's home: the connection's hero card, the
+// homePane is the connection's card, the
 // routing mode, the enterprise gateway and the background service.
 func homePane(cx *core.Scope, k *ctl) []core.Node {
 	toggling := core.NewSignal(cx, false)
@@ -42,37 +41,28 @@ func homePane(cx *core.Scope, k *ctl) []core.Node {
 	}
 }
 
-// heroCard is the status orb, the master button and the four facts under
-// them.
+// heroCard is the connection: its state, the button that changes it, and the
+// four facts under them.
 func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.Signal[bool], press func()) core.Node {
 	t := k.t
 	orb := core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			s := core.Style{Width: core.Pt(44), Height: core.Pt(44), CornerRadius: radiusLg, Background: p.hair,
-				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Shadows: shadowSm(p), FlexShrink: core.Shrink(0),
-				Transition: core.Transition{Duration: 250 * time.Millisecond}}
-			glow := func(c core.Color, hexv uint32, a float32) {
-				s.Background = c
-				s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: core.RGBA(hexv, a)}}
-			}
+			s := core.Style{Width: core.Pt(44), Height: core.Pt(44), CornerRadius: radiusLg, Background: p.inset,
+				BorderWidth: 1, BorderColor: p.hair,
+				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.Shrink(0)}
 			switch phase() {
 			case client.PhaseConnected:
-				glow(p.live, 0x10b981, 0.35)
+				s.Background, s.BorderColor = p.liveBg, p.liveBorder
 			case client.PhaseConnecting:
-				glow(p.amber, 0xf59e0b, 0.4)
+				s.Background, s.BorderColor = p.amberBg, p.amberBorder
 			case client.PhaseFailed:
-				glow(p.down, 0xef4444, 0.35)
+				s.Background, s.BorderColor = p.downBg, p.downBorder
 			}
 			return s
 		},
 		Children: []core.Node{core.Icon{SVG: webIcon("check"), StyleFunc: func() core.Style {
-			p := pal(cx)
-			c := p.dim
-			if phase() != client.PhaseIdle {
-				c = p.onAccent
-			}
-			return core.Style{Width: core.Pt(22), Height: core.Pt(22), Color: c}
+			return core.Style{Width: core.Pt(22), Height: core.Pt(22), Color: pillColor(pal(cx), phase())}
 		}}},
 	}
 
@@ -91,6 +81,15 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 		return t("home.phaseIdleSub")
 	}
 
+	masterInk := func(p palette) core.Color {
+		switch phase() {
+		case client.PhaseConnecting:
+			return p.dim
+		case client.PhaseConnected:
+			return p.down
+		}
+		return p.onAccent
+	}
 	master := core.View{
 		Role: core.RoleButton, TestID: "home-toggle",
 		LabelFunc: func() string { return masterText(t, phase(), toggling.Get()) },
@@ -103,24 +102,20 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 		},
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: core.Shrink(0),
-				Padding: core.Edges{Top: 10, Bottom: 10, Left: 24, Right: 24}, CornerRadius: 30, Cursor: core.CursorPointer,
-				Gradients:  []core.Gradient{core.LinearGradient(135, p.primary, p.primaryActive)},
-				Shadows:    []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 12, Color: core.RGBA(0x2080f0, 0.28)}},
-				Transition: core.Transition{Duration: 200 * time.Millisecond},
-				Hover: &core.Style{Gradients: []core.Gradient{core.LinearGradient(135, p.primaryHover, p.primary)},
-					Transform: core.Transform{TranslateY: -1}},
+			s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, FlexShrink: core.Shrink(0),
+				MinHeight: core.Pt(heightLg), MinWidth: core.Pt(128), Padding: core.Edges{Left: 18, Right: 18}, CornerRadius: radius,
+				BorderWidth: 1, BorderColor: p.accent, Background: p.accent, Shadows: shadowControl(p), Cursor: core.CursorPointer,
+				Active: &core.Style{Background: p.accentPressed, BorderColor: p.accentPressed}, FocusVisible: focusRing(p),
 			}
 			switch phase() {
 			case client.PhaseConnecting:
-				s.Gradients = []core.Gradient{core.LinearGradient(135, rgb(0xf59e0b), rgb(0xd97706))}
-				s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: core.RGBA(0xf59e0b, 0.35)}}
-				s.Hover, s.Cursor = nil, core.CursorWait
+				s.Background, s.BorderColor, s.Shadows = p.inset, p.hair, nil
+				s.Active, s.Cursor = nil, core.CursorWait
 			case client.PhaseConnected:
-				s.Gradients = []core.Gradient{core.LinearGradient(135, rgb(0xef4444), rgb(0xdc2626))}
-				s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 12, Color: core.RGBA(0xef4444, 0.28)}}
-				s.Hover = &core.Style{Gradients: []core.Gradient{core.LinearGradient(135, rgb(0xf87171), rgb(0xef4444))},
-					Transform: core.Transform{TranslateY: -1}}
+				// Connecting is what the page is for; disconnecting is there
+				// when it is wanted.
+				s.Background, s.BorderColor = p.surface, p.hairFirm
+				s.Active = &core.Style{Background: p.pressed}
 			}
 			return s
 		},
@@ -132,10 +127,12 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 					}
 					return webIcon("power")
 				},
-				StyleFunc: func() core.Style { return core.Style{Width: core.Pt(18), Height: core.Pt(18), Color: pal(cx).onAccent} },
+				StyleFunc: func() core.Style {
+					return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: masterInk(pal(cx))}
+				},
 			},
 			label(cx, func() string { return masterText(t, phase(), toggling.Get()) }, func(p palette) core.Style {
-				return core.Style{FontSize: 14, FontWeight: core.FontWeightBold, Color: p.onAccent}
+				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: masterInk(p)}
 			}),
 		},
 	}
@@ -143,11 +140,9 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 	stat := func(name string, value func() string) core.Node {
 		return core.View{Style: core.Style{Gap: 3, MinWidth: core.Pt(0)}, Children: []core.Node{
 			label(cx, func() string { return t(name) }, func(p palette) core.Style {
-				return core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: p.dim}
+				return core.Style{FontSize: 12, Color: p.dim}
 			}),
-			oneLine(label(cx, value, func(p palette) core.Style {
-				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightBold, Color: p.ink, FontFamily: mono}
-			})),
+			oneLine(label(cx, value, inkText(14, core.FontWeightSemibold))),
 		}}
 	}
 	mode := func() string { return modeOf(k) }
@@ -155,17 +150,16 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			return core.Style{Gradients: []core.Gradient{core.LinearGradient(145, p.heroFrom, p.heroTo)},
-				BorderWidth: 1, BorderColor: p.heroBorder, CornerRadius: radiusXl,
-				Padding: core.Edges{Top: 24, Bottom: 24, Left: 28, Right: 28}, Gap: 20,
-				Shadows: []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 20, Spread: -2, Color: core.RGBA(0x2080f0, 0.08)}}}
+			s := cardStyle(p)
+			s.Padding, s.Gap = core.Edges{Top: 22, Bottom: 22, Left: 24, Right: 24}, 20
+			return s
 		},
 		Children: []core.Node{
 			wrapRow(16,
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{
 					orb,
 					core.View{Style: core.Style{Gap: 3, FlexShrink: core.Shrink(1)}, Children: []core.Node{
-						label(cx, func() string { return t("phase." + string(phase())) }, inkText(18, core.FontWeightBold)),
+						label(cx, func() string { return t("phase." + string(phase())) }, inkText(18, core.FontWeightSemibold)),
 						label(cx, sub, dimText(12.5)),
 					}},
 				}},
@@ -175,7 +169,7 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 				StyleFunc: func() core.Style {
 					p := pal(cx)
 					return core.Style{Display: core.DisplayGrid, GridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", Gap: 12,
-						Padding: core.Edges{Top: 18}, Borders: core.Edges{Top: 1}, BorderColor: p.heroLine}
+						Padding: core.Edges{Top: 18}, Borders: core.Edges{Top: 1}, BorderColor: p.hair}
 				},
 				Children: []core.Node{
 					stat("home.statMode", func() string { return t("mode." + mode()) }),
@@ -251,15 +245,12 @@ func modeSection(cx *core.Scope, k *ctl) core.Node {
 			},
 			StyleFunc: func() core.Style {
 				p := pal(cx)
-				s := core.Style{Background: p.surface, BorderWidth: 2, BorderColor: p.hair, CornerRadius: radiusLg,
-					Padding: core.Edges{Top: 16, Bottom: 16, Left: 18, Right: 18}, Gap: 8, Cursor: core.CursorPointer,
-					Transition: core.Transition{Duration: 200 * time.Millisecond},
-					Hover: &core.Style{BorderColor: p.primaryBorder, Background: p.cardHover, Transform: core.Transform{TranslateY: -2},
-						Shadows: []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 6, Spread: -1, Color: core.RGBA(0, 0.07)}}}}
+				s := core.Style{Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
+					Padding: core.Edges{Top: 16, Bottom: 16, Left: 16, Right: 16}, Gap: 8, Cursor: core.CursorPointer,
+					Shadows: shadowSm(p), Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
 				if active() {
-					s.BorderColor, s.Background = p.modeActive, p.modeLine
-					s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 16, Spread: -2, Color: core.RGBA(0x2080f0, 0.15)}}
-					s.Hover = nil
+					s.BorderColor, s.Active = p.accent, nil
+					s.Shadows = []core.BoxShadow{core.Ring(1, p.accent)}
 				}
 				return s
 			},
@@ -268,9 +259,9 @@ func modeSection(cx *core.Scope, k *ctl) core.Node {
 					core.View{
 						StyleFunc: func() core.Style {
 							p := pal(cx)
-							bg := p.bg
+							bg := p.inset
 							if active() {
-								bg = p.primary
+								bg = p.accent
 							}
 							return core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: radius, Background: bg,
 								AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
@@ -291,9 +282,9 @@ func modeSection(cx *core.Scope, k *ctl) core.Node {
 						return tagPlain
 					}, false),
 				}},
-				label(cx, func() string { return t("mode." + mode) }, inkText(14, core.FontWeightBold)),
+				label(cx, func() string { return t("mode." + mode) }, inkText(14, core.FontWeightSemibold)),
 				label(cx, func() string { return t("mode." + mode + "Desc") }, func(p palette) core.Style {
-					return core.Style{FontSize: 11.5, Color: p.dim, LineHeightMultiple: 1.45}
+					return core.Style{FontSize: 12, Color: p.dim, LineHeightMultiple: 1.45}
 				}),
 			},
 		}
@@ -301,10 +292,7 @@ func modeSection(cx *core.Scope, k *ctl) core.Node {
 
 	return column(12,
 		column(2,
-			row(8,
-				icon(cx, "info", 18, func(p palette) core.Color { return p.primary }),
-				cardTitle(cx, func() string { return t("home.modeSelectTitle") }),
-			),
+			cardTitle(cx, func() string { return t("home.modeSelectTitle") }),
 			label(cx, func() string { return t("home.modeSelectSub") }, dimText(12)),
 		),
 		core.View{StyleFunc: func() core.Style {
@@ -324,7 +312,7 @@ func modeSection(cx *core.Scope, k *ctl) core.Node {
 	)
 }
 
-// pickBar is the web interface's .pick-bar: what the proxy group uses now,
+// pickBar is what the proxy group uses now,
 // and what can be done about it.
 func pickBar(cx *core.Scope, k *ctl, withPing bool, trailing ...core.Node) core.Node {
 	t := k.t
@@ -376,7 +364,7 @@ func gatewayCard(cx *core.Scope, k *ctl, switching *core.Signal[bool], onHome bo
 	children = append(children,
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
 			row(8,
-				label(cx, func() string { return t(titleKey) }, inkText(15, core.FontWeightBold)),
+				label(cx, func() string { return t(titleKey) }, inkText(14, core.FontWeightSemibold)),
 				badge(cx, func() string { return t("gw." + phase()) }, func() string { return gatewayBadge(phase()) }, false),
 			),
 			label(cx, func() string { return gatewaySub(t, k.st()) }, dimText(12)),
@@ -450,13 +438,7 @@ func serviceBanner(cx *core.Scope, k *ctl) core.Node {
 					Gap: 16, Background: p.surface, BorderWidth: 1, BorderColor: p.hair, CornerRadius: radiusLg,
 					Padding: core.Edges{Top: 18, Bottom: 18, Left: 20, Right: 20}, Shadows: shadowSm(p)}
 				if svc().Outdated {
-					s.BorderColor = core.RGBA(0xf59e0b, 0.6)
-					s.Gradients = []core.Gradient{core.LinearGradient(135, core.RGBA(0xfef3c7, 0.4), p.surface)}
-					if cx.Env().Dark() {
-						s.BorderColor = core.RGBA(0xf59e0b, 0.5)
-						s.Gradients = []core.Gradient{core.LinearGradient(135, core.RGBA(0x78350f, 0.25), p.surface)}
-					}
-					s.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: core.RGBA(0xf59e0b, 0.15)}}
+					s.BorderColor, s.Background = p.amberBorder, p.amberBg
 				}
 				return s
 			},
@@ -465,7 +447,7 @@ func serviceBanner(cx *core.Scope, k *ctl) core.Node {
 					serviceIcon(cx, "shield"),
 					core.View{Style: core.Style{Gap: 4, FlexShrink: core.Shrink(1)}, Children: []core.Node{
 						row(8,
-							label(cx, func() string { return t("service.title") }, inkText(13.5, core.FontWeightBold)),
+							label(cx, func() string { return t("service.title") }, inkText(14, core.FontWeightSemibold)),
 							badge(cx, func() string {
 								if svc().Outdated {
 									return t("service.outdatedBadge")

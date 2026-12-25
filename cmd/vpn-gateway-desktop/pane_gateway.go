@@ -188,7 +188,7 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 				step("setup.s1.t", "setup.s1.b", core.View{
 					StyleFunc: func() core.Style {
 						p := pal(cx)
-						return core.Style{Background: p.bg, BorderWidth: 1, BorderColor: p.hair, Padding: core.All(10), CornerRadius: radius}
+						return core.Style{Background: p.inset, Padding: core.All(10), CornerRadius: radius}
 					},
 					Children: []core.Node{core.Text{ContentFunc: func() string { return t("setup.command") }, Selectable: core.SelectableOn,
 						StyleFunc: func() core.Style { return core.Style{FontFamily: mono, FontSize: 12, Color: pal(cx).ink} }}},

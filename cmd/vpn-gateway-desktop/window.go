@@ -11,6 +11,7 @@ import (
 // when the service is there to drive, and otherwise over what it takes to get
 // it there.
 func console(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs *uiPrefs) core.Node {
+	cx.SetTheme(consoleTheme())
 	return core.View{
 		StyleFunc: func() core.Style { p := pal(cx); return core.Style{FlexGrow: 1, Background: p.bg} },
 		Children: []core.Node{
@@ -57,8 +58,7 @@ func setupStepOf(st connState) setupStep {
 }
 
 // setupView puts the service in place: installing it, starting it, or saying
-// what is being waited for, on a card like the web interface's service
-// banner.
+// what is being waited for.
 func setupView(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(string, ...any) string) core.Node {
 	step := core.NewMemo(cx, func() setupStep { return setupStepOf(*state.Get()) })
 
@@ -115,7 +115,7 @@ func setupView(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(s
 				Children: []core.Node{
 					row(12,
 						serviceIcon(cx, "shield"),
-						growing(label(cx, title, inkText(16, core.FontWeightBold))),
+						growing(label(cx, title, inkText(16, core.FontWeightSemibold))),
 					),
 					label(cx, detail, func(p palette) core.Style { return core.Style{FontSize: 13, Color: p.dim, LineHeightMultiple: 1.5} }),
 					core.Show{
@@ -156,15 +156,14 @@ func setupView(cx *core.Scope, state *core.Signal[*connState], c *conn, t func(s
 	}
 }
 
-// serviceIcon is the web interface's .service-icon: an icon on a tinted
-// tile.
+// serviceIcon is an icon on a tile.
 func serviceIcon(cx *core.Scope, name string) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
 			p := pal(cx)
-			return core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 10, Background: p.primaryBg,
+			return core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 10, Background: p.inset,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.Shrink(0)}
 		},
-		Children: []core.Node{icon(cx, name, 20, func(p palette) core.Color { return p.primary })},
+		Children: []core.Node{icon(cx, name, 20, func(p palette) core.Color { return p.ink })},
 	}
 }
