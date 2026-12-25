@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
 )
 
@@ -175,15 +174,6 @@ func (a *API) ChangePassword(ctx context.Context, current, next string) (renewed
 	}
 	a.Token, a.IsAdmin = reply.Token, reply.IsAdmin
 	return true, nil
-}
-
-// ClientConfig asks the server how its listener is reached.
-func (a *API) ClientConfig(ctx context.Context) (*clientcfg.Bundle, error) {
-	var b clientcfg.Bundle
-	if err := a.get(ctx, "/api/v1/client-config", &b); err != nil {
-		return nil, err
-	}
-	return &b, nil
 }
 
 // Logout revokes the session on the server.

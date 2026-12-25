@@ -109,9 +109,6 @@ func newSignInServer(t *testing.T, old bool) *signInServer {
 		mux.HandleFunc("GET /api/v1/auth/me", signedIn(func(w http.ResponseWriter, r *http.Request, tok string) {
 			reply(w, 200, map[string]any{"username": "bob", "is_admin": false})
 		}))
-		mux.HandleFunc("GET /api/v1/client-config", signedIn(func(w http.ResponseWriter, r *http.Request, tok string) {
-			reply(w, 200, clientcfg.Bundle{Version: 1, Server: clientcfg.ServerRef{Address: ":8443", ServerName: "gw", CertificatePEM: "PEM"}})
-		}))
 	}
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
@@ -164,27 +161,31 @@ func onDisk(t *testing.T, path string) string {
 	return string(raw)
 }
 
-func TestSigningInByAddressSetsTheGatewayUp(t *testing.T) {
+func TestSigningInKeepsOnlyTheToken(t *testing.T) {
 	srv := newSignInServer(t, false)
 	s, path := newSession(t)
 	realGateway(s)
 	t.Cleanup(func() { s.Close() })
 
-	if err := s.SignIn(t.Context(), srv.URL, "bob", "wrong"); !errors.Is(err, ErrBadCredentials) {
+	// Where the gateway is comes from its client.json and nowhere else.
+	if err := s.SignIn(t.Context(), "bob", "first"); err == nil || !strings.Contains(err.Error(), "client.json") {
+		t.Fatalf("signing in to nowhere: %v", err)
+	}
+	if err := s.ImportBundle(srv.bundle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignIn(t.Context(), "bob", "wrong"); !errors.Is(err, ErrBadCredentials) {
 		t.Fatalf("a wrong password: %v", err)
 	}
-	if s.Status().Gateway.Configured {
-		t.Fatal("a refused sign-in set something up")
+	if s.Status().Gateway.SignedIn {
+		t.Fatal("a refused sign-in signed somebody in")
 	}
-	if err := s.SignIn(t.Context(), srv.URL, "bob", "first"); err != nil {
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	st := s.Status()
 	if g := st.Gateway; !g.Configured || !g.SignedIn || g.Username != "bob" || g.APIURL != srv.URL {
 		t.Errorf("gateway = %+v", g)
-	}
-	if st.Server != "127.0.0.1:8443" || st.ServerName != "gw" {
-		t.Errorf("listener %q (%q)", st.Server, st.ServerName)
 	}
 
 	// The token is kept, and neither the username nor the password.
@@ -229,7 +230,10 @@ func TestSigningOutEndsTheSession(t *testing.T) {
 	s, path := newSession(t)
 	realGateway(s)
 	t.Cleanup(func() { s.Close() })
-	if err := s.SignIn(t.Context(), srv.URL, "bob", "first"); err != nil {
+	if err := s.ImportBundle(srv.bundle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Connect(t.Context()); err != nil {
@@ -251,8 +255,8 @@ func TestSigningOutEndsTheSession(t *testing.T) {
 	if got := onDisk(t, filepath.Join(filepath.Dir(path), tokenFileName)); got != "" {
 		t.Errorf("the token is still on disk: %s", got)
 	}
-	// And signing in again needs no address. Nobody asked to be connected.
-	if err := s.SignIn(t.Context(), "", "bob", "first"); err != nil {
+	// Signing in again connects nothing by itself: nobody asked for that.
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(200 * time.Millisecond)
@@ -274,7 +278,7 @@ func TestChangingThePasswordKeepsTheSession(t *testing.T) {
 		if err := s.ImportBundle(srv.bundle()); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SignIn(t.Context(), "", "bob", "first"); err != nil {
+		if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Connect(t.Context()); err != nil {
@@ -337,7 +341,10 @@ func TestARevokedSessionIsSignedOutAndNotRetried(t *testing.T) {
 	s, path := newSession(t)
 	realGateway(s)
 	t.Cleanup(func() { s.Close() })
-	if err := s.SignIn(t.Context(), srv.URL, "bob", "first"); err != nil {
+	if err := s.ImportBundle(srv.bundle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Connect(t.Context()); err != nil {
@@ -363,7 +370,7 @@ func TestARevokedSessionIsSignedOutAndNotRetried(t *testing.T) {
 	}
 	// Signing in again is what the connection was waiting for.
 	srv.mu.Unlock()
-	err := s.SignIn(t.Context(), "", "bob", "first")
+	err := s.SignIn(t.Context(), "bob", "first")
 	if err == nil {
 		awaitPhase(t, s, PhaseConnected, 5*time.Second)
 	}
@@ -380,7 +387,10 @@ func TestAnotherServersBundleGetsNoCredentials(t *testing.T) {
 	s, path := newSession(t)
 	realGateway(s)
 	t.Cleanup(func() { s.Close() })
-	if err := s.SignIn(t.Context(), first.URL, "bob", "first"); err != nil {
+	if err := s.ImportBundle(first.bundle()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ImportBundle(second.bundle()); err != nil {
@@ -398,52 +408,6 @@ func TestAnotherServersBundleGetsNoCredentials(t *testing.T) {
 	}
 	if got := onDisk(t, filepath.Join(filepath.Dir(path), tokenFileName)); got != "" {
 		t.Error("the first server's token was kept")
-	}
-}
-
-func TestAnOldServerNeedsItsBundleFirst(t *testing.T) {
-	srv := newSignInServer(t, true)
-	s, _ := newSession(t)
-	t.Cleanup(func() { s.Close() })
-	err := s.SignIn(t.Context(), srv.URL, "bob", "first")
-	if err == nil || !strings.Contains(err.Error(), "client.json") {
-		t.Fatalf("err = %v, want one that says what to do", err)
-	}
-	if srv.live() != 0 {
-		t.Error("the session it could not use was left open")
-	}
-	if err := s.ImportBundle(srv.bundle()); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SignIn(t.Context(), srv.URL, "bob", "first"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestGatewayAddresses(t *testing.T) {
-	cur := &clientcfg.Bundle{Server: clientcfg.ServerRef{Address: "10.0.0.1:8443", APIURL: "http://10.0.0.1:9000"}}
-	for _, c := range []struct {
-		in   string
-		cur  *clientcfg.Bundle
-		want string
-	}{
-		{"10.0.0.2", nil, "http://10.0.0.2:8642"},
-		{" gw.example:80/ ", nil, "http://gw.example:80"},
-		{"https://gw.example/vpn/", nil, "https://gw.example/vpn"},
-		{"http://gw.example", nil, "http://gw.example"},
-		{"[::1]", nil, "http://[::1]:8642"},
-		{"", cur, "http://10.0.0.1:9000"},
-		{"10.0.0.1:8443", cur, "http://10.0.0.1:9000"},
-		{"10.0.0.2", cur, "http://10.0.0.2:9000"},
-		{"", nil, ""},
-		{"ftp://gw.example", nil, ""},
-		{"http://", nil, ""},
-		{"not a host", nil, ""},
-	} {
-		got, err := gatewayURL(c.in, c.cur)
-		if got != c.want || (err != nil) != (c.want == "") {
-			t.Errorf("%q: %q, %v; want %q", c.in, got, err, c.want)
-		}
 	}
 }
 
@@ -465,7 +429,7 @@ func TestSigningInWhileConnecting(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Connect(context.Background()) }()
 	<-building
-	if err := s.SignIn(t.Context(), "", "bob", "first"); err != nil {
+	if err := s.SignIn(t.Context(), "bob", "first"); err != nil {
 		t.Fatal(err)
 	}
 	close(signedIn)

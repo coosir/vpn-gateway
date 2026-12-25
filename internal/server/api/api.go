@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,7 +19,6 @@ import (
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/certs"
-	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/tunnel"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
@@ -55,11 +53,6 @@ type Server struct {
 	subscriptions      *subscription.Manager
 	subscriptionConfig server.SubscriptionConfig
 	subscriptionTLS    *certs.Material
-
-	// The listener as clients reach it: where it listens, the address it has
-	// from outside when one is configured, and its certificate.
-	clientListen, clientAddress string
-	clientTLS                   *certs.Material
 
 	vncTickets vncTickets
 }
@@ -135,7 +128,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/users/{username}/subscriptions/{id}", s.superAdminAuth(s.deleteSubscription))
 
 	// Client endpoints (Authenticated user or Admin)
-	mux.HandleFunc("GET /api/v1/client-config", s.auth(s.getClientConfig))
 	mux.HandleFunc("GET /api/v1/tunnels", s.auth(s.listTunnels))
 	mux.HandleFunc("GET /api/v1/events", s.auth(s.streamEvents))
 	mux.HandleFunc("GET /api/v1/tunnels/{name}", s.auth(s.getTunnel))
@@ -225,44 +217,6 @@ func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 	isAdmin, _ := r.Context().Value(isAdminContextKey).(bool)
 	writeJSON(w, http.StatusOK, map[string]any{"username": userOf(r), "is_admin": isAdmin})
-}
-
-// SetClientConfig gives the server what a client needs to reach the listener,
-// so one that knows only this API's address can be set up by signing in.
-func (s *Server) SetClientConfig(listen, publicAddress string, mat *certs.Material) {
-	s.clientListen, s.clientAddress, s.clientTLS = listen, publicAddress, mat
-}
-
-// getClientConfig is what `vgctl client-config` prints, for a client that has
-// signed in. The control API is where the client already found it, so api_url
-// is left for the client to fill in, and so is the listener's host unless the
-// configuration says what it is called from outside.
-func (s *Server) getClientConfig(w http.ResponseWriter, r *http.Request) {
-	if s.clientTLS == nil {
-		writeErr(w, http.StatusServiceUnavailable, "the trojan listener is disabled, so there is nothing for a client to connect to")
-		return
-	}
-	_, port, err := net.SplitHostPort(s.clientListen)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "the trojan listener's address has no port")
-		return
-	}
-	address := ":" + port
-	if host, _, err := net.SplitHostPort(s.clientAddress); err == nil && strings.EqualFold(host, requestHost(r)) {
-		address = s.clientAddress
-	}
-	b := clientcfg.Build(address, "", s.clientTLS, nil)
-	b.RequiresAuth = true
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, b)
-}
-
-// requestHost is the host a request was sent to, without its port.
-func requestHost(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.Host); err == nil {
-		return host
-	}
-	return strings.Trim(r.Host, "[]")
 }
 
 func (s *Server) masterToken(r *http.Request) bool {

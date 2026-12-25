@@ -30,7 +30,7 @@ type fakeController struct {
 	bundles  [][]byte
 	connects int
 	rev      uint64
-	// signIns are "address|username|password", and signedIn whether somebody
+	// signIns are "username|password", and signedIn whether somebody
 	// is.
 	signIns  []string
 	signedIn bool
@@ -109,13 +109,13 @@ func (f *fakeController) Apply(ctx context.Context, cfg *client.Config) error {
 	return nil
 }
 
-func (f *fakeController) SignIn(_ context.Context, address, username, password string) error {
+func (f *fakeController) SignIn(_ context.Context, username, password string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.signErr != nil {
 		return f.signErr
 	}
-	f.signIns = append(f.signIns, address+"|"+username+"|"+password)
+	f.signIns = append(f.signIns, username+"|"+password)
 	f.signedIn = true
 	return nil
 }
@@ -644,7 +644,7 @@ func TestTheGatewaysAccount(t *testing.T) {
 		}
 		return st.Session.Gateway.SignedIn
 	}
-	if !signedIn(do(t, srv, http.MethodPost, "/api/gateway/login", "tok", `{"address":"gw","username":"bob","password":" p w "}`)) {
+	if !signedIn(do(t, srv, http.MethodPost, "/api/gateway/login", "tok", `{"username":"bob","password":" p w "}`)) {
 		t.Error("the state after signing in does not say so")
 	}
 	signedIn(do(t, srv, http.MethodPut, "/api/gateway/password", "tok", `{"current_password":"a","new_password":"b"}`))
@@ -656,7 +656,7 @@ func TestTheGatewaysAccount(t *testing.T) {
 	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"","password":"","auto_routes":true}`))
 	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"old","password":"way"}`))
 
-	want := []string{"gw|bob| p w ", "a>b", "|old|way"}
+	want := []string{"bob| p w ", "a>b", "old|way"}
 	if got := strings.Join(ctl.signIns, ","); got != strings.Join(want, ",") {
 		t.Errorf("signed in with %q, want %q", ctl.signIns, want)
 	}

@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,10 +25,6 @@ import (
 // than in it: a client from before there was one refuses a configuration file
 // with a field it does not know.
 const tokenFileName = "gateway-session.json"
-
-// defaultAPIPort is the port a server's control API listens on unless told
-// otherwise, assumed for an address typed without one.
-const defaultAPIPort = "8642"
 
 // savedLogin is a session on a gateway's server. It is only ever presented to
 // the server that issued it.
@@ -200,82 +194,12 @@ func (s *Session) learnUser(token, user string) {
 	}
 }
 
-// gatewayURL turns an address somebody typed into a control API's URL. An
-// address with no scheme is a host, and the port is the one the bundle in use
-// has or the usual one.
-func gatewayURL(address string, current *clientcfg.Bundle) (string, error) {
-	address = strings.TrimSpace(address)
-	if current != nil {
-		// The listener's address is what a client used to show, so it is
-		// what somebody may have at hand. It is not where to sign in.
-		if address == "" || address == current.Server.Address {
-			address = current.Server.APIURL
-		}
-	}
-	if address == "" {
-		return "", errors.New("enter the gateway's address")
-	}
-	bare := !strings.Contains(address, "://")
-	if bare {
-		address = "http://" + address
-	}
-	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return "", fmt.Errorf("%q is not a gateway address; use a host, host:port or http(s) URL", address)
-	}
-	if bare && u.Port() == "" {
-		port := defaultAPIPort
-		if current != nil {
-			if cu, err := url.Parse(current.Server.APIURL); err == nil && cu.Port() != "" {
-				port = cu.Port()
-			}
-		}
-		u.Host = net.JoinHostPort(u.Hostname(), port)
-	}
-	return strings.TrimRight(u.Scheme+"://"+u.Host+u.EscapedPath(), "/"), nil
-}
-
-// bundleFrom gets what it takes to reach the listener of the server api is
-// signed in to.
-func bundleFrom(ctx context.Context, api *API, current *clientcfg.Bundle) (*clientcfg.Bundle, error) {
-	u, err := url.Parse(api.BaseURL)
-	if err != nil {
-		return nil, err
-	}
-	b, err := api.ClientConfig(ctx)
-	switch {
-	case isStatus(err, http.StatusNotFound) && current != nil:
-		// A server from before it could be asked. The bundle in hand is for
-		// it if it is the same server under another address; if it is not,
-		// the certificate will not match and nothing is sent.
-		copied := *current
-		b = &copied
-		if _, port, err := net.SplitHostPort(b.Server.Address); err == nil {
-			b.Server.Address = ":" + port
-		}
-	case isStatus(err, http.StatusNotFound):
-		return nil, errors.New("this server is too old to be set up by its address alone; import the client.json it issues first")
-	case err != nil:
-		return nil, fmt.Errorf("ask the server how to reach it: %w", err)
-	}
-	host, port, err := net.SplitHostPort(b.Server.Address)
-	if err != nil {
-		return nil, fmt.Errorf("the server described itself with an address that has no port: %q", b.Server.Address)
-	}
-	if host == "" {
-		b.Server.Address = net.JoinHostPort(u.Hostname(), port)
-	}
-	b.Server.APIURL = api.BaseURL
-	return b, nil
-}
-
-// SignIn signs in to the gateway at address -- the one already configured
-// when that is empty -- and keeps the session. An address that is new is
-// asked how it is reached, so nothing has to be imported first.
+// SignIn signs in to the gateway the imported bundle is for, and keeps the
+// session.
 //
 // Nothing changes until the server has accepted the username and password, so
 // a mistyped one leaves whoever was signed in signed in.
-func (s *Session) SignIn(ctx context.Context, address, username, password string) error {
+func (s *Session) SignIn(ctx context.Context, username, password string) error {
 	s.signMu.Lock()
 	defer s.signMu.Unlock()
 
@@ -284,39 +208,23 @@ func (s *Session) SignIn(ctx context.Context, address, username, password string
 		return errors.New("enter a username and password")
 	}
 	s.mu.RLock()
-	current, previous := s.bundle, s.login
+	bundle, previous := s.bundle, s.login
 	s.mu.RUnlock()
-	base, err := gatewayURL(address, current)
-	if err != nil {
-		return err
+	if bundle == nil || bundle.Server.APIURL == "" {
+		return errors.New("import the client.json your server issued first")
 	}
-	api := NewAPI(base, "")
+	api := NewAPI(bundle.Server.APIURL, "")
 	if err := api.Login(ctx, username, password); err != nil {
 		if errors.Is(err, ErrBadCredentials) {
 			return ErrBadCredentials
 		}
 		return fmt.Errorf("could not sign in: %w", err)
 	}
-	if current == nil || !sameURL(current.Server.APIURL, base) {
-		b, err := bundleFrom(ctx, api, current)
-		if err != nil {
-			revoke(savedLogin{APIURL: api.BaseURL, Token: api.Token})
-			return err
-		}
-		raw, err := b.JSON()
-		if err != nil {
-			return err
-		}
-		if err := s.installBundle(raw, b); err != nil {
-			revoke(savedLogin{APIURL: api.BaseURL, Token: api.Token})
-			return err
-		}
-	}
 	s.exchangeMu.Lock()
 	s.keepLogin(api)
 	s.forgetPassword()
 	s.exchangeMu.Unlock()
-	s.log.Info("signed in to the gateway", "server", base)
+	s.log.Info("signed in to the gateway", "server", api.BaseURL)
 	s.reconnect(previous)
 	return nil
 }

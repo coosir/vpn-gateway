@@ -12,13 +12,15 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 )
 
-// gatewayPane is the gateway's address and who is signed in to it, and
-// importing the bundle its server issued.
+// gatewayPane is importing the client.json the server issued, which says where
+// the gateway is, and then who is signed in to it.
 func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
 	return []core.Node{
 		paneHeader(cx, func() string { return t("gw.title") }, func() string { return t("gw.sub") }),
-		gatewayAccount(cx, k),
+		core.Show{When: func() bool { return k.st().Session.Gateway.Configured }, Then: func(cx *core.Scope) core.Node {
+			return gatewayAccount(cx, k)
+		}},
 		bundleImport(cx, k),
 	}
 }
@@ -44,7 +46,6 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 	n := core.NewSignal(cx, note{})
 	busy := core.NewSignal(cx, false)
 	changing := core.NewSignal(cx, false)
-	address := draftOfSaved(cx, func() string { return gw().APIURL })
 	user, pass := core.NewSignal(cx, ""), core.NewSignal(cx, "")
 	current, next, again := core.NewSignal(cx, ""), core.NewSignal(cx, ""), core.NewSignal(cx, "")
 
@@ -65,8 +66,8 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 		})
 	}
 	signIn := func() {
-		at, u, p := strings.TrimSpace(address.GetUntracked()), strings.TrimSpace(user.GetUntracked()), pass.GetUntracked()
-		do(t("gw.signedIn"), func(ctx context.Context, a *api) error { return a.SignIn(ctx, at, u, p) })
+		u, p := strings.TrimSpace(user.GetUntracked()), pass.GetUntracked()
+		do(t("gw.signedIn"), func(ctx context.Context, a *api) error { return a.SignIn(ctx, u, p) })
 	}
 	change := func() {
 		c, p := current.GetUntracked(), next.GetUntracked()
@@ -137,8 +138,7 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 			},
 			Else: func(cx *core.Scope) core.Node {
 				return column(16,
-					formField(cx, func() string { return t("gw.address") }, nil,
-						input(address, "gw.address", "gw.addressPh", "gateway-address", false, signIn)),
+					fact("gw.address", func() string { return gw().APIURL }),
 					formField(cx, func() string { return t("gw.user") }, func() string { return t("gw.signInHint") }, row(10,
 						input(user, "auth.username", "auth.username", "gateway-username", false, signIn),
 						input(pass, "auth.password", "auth.password", "gateway-password", true, signIn),
@@ -153,26 +153,16 @@ func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
 	))
 }
 
-// bundleImport takes the bundle the server issued: from the file beside the
-// application, one picked, or pasted. Tucked away once there is a gateway.
+// bundleImport takes the client.json the server issued, picked or pasted.
+// Tucked away once there is a gateway.
 func bundleImport(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
-	configured := func() bool { return k.st().Session.Gateway.Configured }
-	open := core.NewSignal(cx, !k.state.GetUntracked().State.Session.Gateway.Configured)
-	cx.Effect(func() {
-		if !configured() {
-			open.Set(true)
-		}
-	})
+	configured := core.NewMemo(cx, func() bool { return k.st().Session.Gateway.Configured })
+	open := core.NewSignal(cx, false)
+	cx.Effect(func() { open.Set(!configured.Get()) })
 	n := core.NewSignal(cx, note{})
 	importing := core.NewSignal(cx, false)
 	text := core.NewSignal(cx, "")
-	found := core.NewSignal(cx, "")
-	dirs := k.conn.bundleDirs
-	go func() {
-		path := findBundle(dirs)
-		cx.Post(func() { found.Set(path) })
-	}()
 
 	// take imports what read returns. Reading is disk work, so it happens off
 	// the graph goroutine along with the request.
@@ -213,13 +203,6 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 		take(func() ([]byte, error) { return []byte(raw), nil })
 	}
 
-	step := func(title, body string, children ...core.Node) core.Node {
-		return column(6, append([]core.Node{
-			label(cx, func() string { return t(title) }, inkText(13, core.FontWeightSemibold)),
-			label(cx, func() string { return t(body) }, dimText(12)),
-		}, children...)...)
-	}
-
 	return card(cx, column(14,
 		core.View{
 			Role: core.RoleButton, TestID: "bundle-toggle", Focusable: func() bool { return true },
@@ -235,35 +218,11 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 			})},
 		},
 		core.Show{When: open.Get, Then: func(cx *core.Scope) core.Node {
-			return column(16,
-				label(cx, func() string { return t("setup.sub") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.dim} }),
-				label(cx, func() string { return t("setup.beside") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.dim} }),
-				core.Show{When: func() bool { return found.Get() != "" && configured() }, Then: func(cx *core.Scope) core.Node {
-					return wrapRow(10,
-						label(cx, func() string { return t("setup.found", found.Get()) }, inkText(12.5, core.FontWeightMedium)),
-						act{TestID: "bundle-beside", Text: func() string { return t("setup.foundUse") }, Disabled: importing.Get, OnPress: func() {
-							path := found.GetUntracked()
-							take(func() ([]byte, error) { return readBundle(openPath(path)) })
-						}},
-					)
-				}},
-				step("setup.s1.t", "setup.s1.b", core.View{
-					StyleFunc: func() core.Style {
-						p := pal(cx)
-						return core.Style{Background: p.inset, Padding: core.All(10), CornerRadius: radius}
-					},
-					Children: []core.Node{core.Text{ContentFunc: func() string { return t("setup.command") }, Selectable: core.SelectableOn,
-						StyleFunc: func() core.Style { return core.Style{FontFamily: mono, FontSize: 12, Color: pal(cx).ink} }}},
-				}),
-				step("setup.s2.t", "setup.s2.b",
-					row(12,
-						act{TestID: "bundle-pick", Kind: btnPrimary, Text: func() string { return t("setup.pick") }, Disabled: importing.Get, OnPress: pick},
-						label(cx, func() string { return t("setup.or") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.faint} }),
-					),
-					field{Value: text.Get, OnChange: text.Set, Multiline: true, Rows: 6, Mono: true, TestID: "bundle-text",
-						Placeholder: func() string { return t("setup.paste") }, Label: func() string { return t("setup.s2.t") }},
-				),
+			return column(10,
+				field{Value: text.Get, OnChange: text.Set, Multiline: true, Rows: 6, Mono: true, TestID: "bundle-text",
+					Placeholder: func() string { return t("setup.paste") }, Label: func() string { return t("setup.paste") }},
 				wrapRow(8,
+					act{TestID: "bundle-pick", Kind: btnPrimary, Text: func() string { return t("setup.pick") }, Disabled: importing.Get, OnPress: pick},
 					act{TestID: "bundle-import", Text: func() string { return t("setup.save") }, Disabled: importing.Get, OnPress: save},
 					noteView(cx, n),
 				),

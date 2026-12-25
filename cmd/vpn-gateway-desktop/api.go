@@ -266,13 +266,12 @@ func (a *api) read(ctx context.Context, path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 }
 
-// SignIn signs in to the gateway at address, the one configured when it is
-// empty. The service keeps the session it is given, not the password.
-func (a *api) SignIn(ctx context.Context, address, username, password string) error {
+// SignIn signs in to the gateway its client.json is for. The service keeps the session it is given, not the password.
+func (a *api) SignIn(ctx context.Context, username, password string) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	return a.do(ctx, http.MethodPost, "/api/gateway/login",
-		map[string]string{"address": address, "username": username, "password": password}, nil)
+		map[string]string{"username": username, "password": password}, nil)
 }
 
 func (a *api) SignOut(ctx context.Context) error {

@@ -131,7 +131,7 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 		body string
 	}{
 		{func() error { return a.Tunnel(ctx, "office", tunnelReconnect) }, "POST /api/tunnels/office/reconnect", ""},
-		{func() error { return a.SignIn(ctx, "gw", "bob", "pw") }, "POST /api/gateway/login", `{"address":"gw","password":"pw","username":"bob"}`},
+		{func() error { return a.SignIn(ctx, "bob", "pw") }, "POST /api/gateway/login", `{"password":"pw","username":"bob"}`},
 		{func() error { return a.SignOut(ctx) }, "POST /api/gateway/logout", ""},
 		{func() error { return a.ChangePassword(ctx, "a", "b") }, "PUT /api/gateway/password", `{"current_password":"a","new_password":"b"}`},
 		{func() error { return a.Defer(ctx, "p1") }, "DELETE /api/prompts/p1", ""},

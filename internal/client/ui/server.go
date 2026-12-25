@@ -57,7 +57,7 @@ type Controller interface {
 	Apply(ctx context.Context, cfg *client.Config) error
 	// SignIn signs in to the gateway at address, the one configured when it
 	// is empty, and SignOut ends that session.
-	SignIn(ctx context.Context, address, username, password string) error
+	SignIn(ctx context.Context, username, password string) error
 	SignOut(ctx context.Context) error
 	// ChangePassword changes the signed-in user's password on the server.
 	ChangePassword(ctx context.Context, current, next string) error
@@ -574,7 +574,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	// A window from before there was a sign-in sends the username and password
 	// it was given as settings. They are used the way they are now: once.
 	if in.Username != nil && in.Password != nil && *in.Username != "" && *in.Password != "" {
-		if err := s.ctl.SignIn(r.Context(), "", *in.Username, *in.Password); err != nil {
+		if err := s.ctl.SignIn(r.Context(), *in.Username, *in.Password); err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -586,7 +586,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 // passed on and not kept.
 func (s *Server) postGatewayLogin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Address  string `json:"address"`
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
@@ -594,7 +593,7 @@ func (s *Server) postGatewayLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "malformed request: "+err.Error())
 		return
 	}
-	if err := s.ctl.SignIn(r.Context(), in.Address, in.Username, in.Password); err != nil {
+	if err := s.ctl.SignIn(r.Context(), in.Username, in.Password); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

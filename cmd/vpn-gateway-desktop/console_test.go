@@ -123,7 +123,16 @@ func TestConnectingWithNobodySignedInLeadsToSigningIn(t *testing.T) {
 	} {
 		tc, f := startAttached(t, "en", st)
 		tc.app.Press("id:home-toggle")
-		tc.app.WaitFor("id:gateway-username", time.Second)
+		// Without a gateway that is importing its client.json, and nothing
+		// asks where it is.
+		want, other := "id:gateway-username", "id:bundle-text"
+		if !st.Session.Gateway.Configured {
+			want, other = other, want
+		}
+		tc.app.WaitFor(want, time.Second)
+		if tc.app.Exists(other) {
+			t.Errorf("%s: %s is there as well", name, other)
+		}
 		if f.wasSent("POST /api/connect") {
 			t.Errorf("%s: it tried to connect", name)
 		}
@@ -283,7 +292,7 @@ func TestSigningInAndOutOfTheGateway(t *testing.T) {
 	tc.app.Type("id:gateway-username", "bob")
 	tc.app.Type("id:gateway-password", "secret")
 	tc.app.Press("id:gateway-signin")
-	if body := f.sent(t, tc.app, "POST /api/gateway/login"); strings.TrimSpace(body) != `{"address":"http://gw:8642","password":"secret","username":"bob"}` {
+	if body := f.sent(t, tc.app, "POST /api/gateway/login"); strings.TrimSpace(body) != `{"password":"secret","username":"bob"}` {
 		t.Errorf("signed in with %s", body)
 	}
 
@@ -322,21 +331,24 @@ func TestAClientJSONBesideTheApplicationIsImported(t *testing.T) {
 	}
 	tc.app.WaitFor("text:Imported "+path, time.Second)
 
-	// A gateway that is set up is not replaced by one lying about; it is
-	// offered.
+	// A gateway that is set up is not replaced by one lying about. Another
+	// is imported by pasting it.
 	tc, f = startAttached(t, "en", someState(), dir)
 	tc.app.Press("id:nav-gateway")
 	tc.app.WaitFor("id:bundle-toggle", time.Second)
 	tc.app.Press("id:bundle-toggle")
-	tc.app.WaitFor("id:bundle-beside", time.Second)
+	tc.app.WaitFor("id:bundle-text", time.Second)
 	f.mu.Lock()
 	_, early := f.bodies["POST /api/bundle"]
 	f.mu.Unlock()
 	if early {
 		t.Fatal("it replaced a gateway in use without being asked")
 	}
-	tc.app.Press("id:bundle-beside")
-	f.sent(t, tc.app, "POST /api/bundle")
+	tc.app.Type("id:bundle-text", `{"version":2}`)
+	tc.app.Press("id:bundle-import")
+	if body := f.sent(t, tc.app, "POST /api/bundle"); body != `{"version":2}` {
+		t.Errorf("imported %q", body)
+	}
 }
 
 func stateOf(tc *testConsole) *connState {

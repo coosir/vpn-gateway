@@ -379,13 +379,6 @@ sudo vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json
 sudo vgctl -config /etc/vpn-gateway/config.yaml fingerprint
 ```
 
-The desktop application can do without the file: enter the address of the
-control API (`api_listen`, port 8642 unless changed) with a username and
-password, and it asks the server for the rest. That needs an `api_listen` the
-client can reach, and it takes the certificate from whatever answers at that
-address over plain HTTP. Across a network you do not trust, copy `client.json`
-instead, or put the API behind HTTPS and enter an `https://` address.
-
 `client.json` contains one password per tunnel and the certificate to trust.
 Treat it like a key: copy it over `scp`, not a chat window. Compare the
 fingerprint against what the client reports the first time, so you would

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vpn-gateway/vpn-gateway/internal/server/certs"
-	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/store"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
 )
@@ -157,38 +155,6 @@ func TestAnyUserChangesTheirOwnPassword(t *testing.T) {
 	// Without being asked for one, the reply carries no token, as before.
 	if reply := b.call(next, "PUT", "auth/password", `{"current_password":"newpass","new_password":"again"}`, 200); reply["token"] != nil {
 		t.Errorf("an unasked for token came back: %v", reply)
-	}
-}
-
-func TestASignedInClientLearnsHowToReachTheListener(t *testing.T) {
-	b := newSessionBed(t)
-	b.api.usersMgr.Add("bob", "bobspass", false)
-	tok := b.login(`{"username":"bob","password":"bobspass"}`)
-	b.call("", "GET", "client-config", "", 401)
-	b.call(tok, "GET", "client-config", "", 503)
-
-	mat := &certs.Material{ServerName: "gw", SelfSigned: true, Fingerprint: "AA:BB", CertPEM: "PEM"}
-	get := func() clientcfg.ServerRef {
-		raw, _ := json.Marshal(b.call(tok, "GET", "client-config", "", 200))
-		var c clientcfg.Bundle
-		if err := json.Unmarshal(raw, &c); err != nil {
-			t.Fatal(err)
-		}
-		return c.Server
-	}
-	b.api.SetClientConfig("0.0.0.0:8443", "", mat)
-	if got := get(); got.Address != ":8443" || got.ServerName != "gw" || got.CertificatePEM != "PEM" || got.APIURL != "" {
-		t.Errorf("got %+v", got)
-	}
-	// The port the listener has from outside is only known for the host it
-	// was configured with.
-	b.api.SetClientConfig("0.0.0.0:8443", "vpn.example:443", mat)
-	if got := get(); got.Address != "vpn.example:443" {
-		t.Errorf("address %q", got.Address)
-	}
-	b.api.SetClientConfig("0.0.0.0:8443", "elsewhere.example:443", mat)
-	if got := get(); got.Address != ":8443" {
-		t.Errorf("address %q", got.Address)
 	}
 }
 

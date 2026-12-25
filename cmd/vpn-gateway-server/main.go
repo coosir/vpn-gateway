@@ -229,7 +229,6 @@ func run(configPath string, check bool, logLevel string) error {
 	apiErr := make(chan error, 1)
 	apiSrv := api.New(mgr, token, usersMgr, log, trojanAuth)
 	apiSrv.SetTunnelStore(st, cfg.PortBase)
-	apiSrv.SetClientConfig(cfg.Trojan.Listen, cfg.Subscriptions.ServerAddress, subscriptionTLS)
 	if err := apiSrv.SetSubscriptions(subs, cfg.Subscriptions, subscriptionTLS); err != nil {
 		return err
 	}
