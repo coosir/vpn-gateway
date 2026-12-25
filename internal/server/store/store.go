@@ -62,6 +62,8 @@ var migrations = []string{
 	);`,
 	// 3: independent connection-only subscriptions. No foreign key: SaveUsers replaces all rows.
 	`CREATE TABLE subscriptions (id TEXT PRIMARY KEY, record TEXT NOT NULL);`,
+	// 4: existing administrators retain tunnel management only.
+	`ALTER TABLE users ADD COLUMN is_super_admin INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // Store is the server's database.
@@ -237,7 +239,7 @@ func (s *Store) LoadUsers() ([]users.User, error) {
 		return nil, err
 	}
 
-	rows, err = s.db.Query(`SELECT username, password_hash, is_admin, restricted, created_at, updated_at FROM users ORDER BY username`)
+	rows, err = s.db.Query(`SELECT username, password_hash, is_admin, is_super_admin, restricted, created_at, updated_at FROM users ORDER BY username`)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +248,7 @@ func (s *Store) LoadUsers() ([]users.User, error) {
 	for rows.Next() {
 		var u users.User
 		var created, updated string
-		if err := rows.Scan(&u.Username, &u.PasswordHash, &u.IsAdmin, &u.Restricted, &created, &updated); err != nil {
+		if err := rows.Scan(&u.Username, &u.PasswordHash, &u.IsAdmin, &u.IsSuperAdmin, &u.Restricted, &created, &updated); err != nil {
 			return nil, err
 		}
 		u.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
@@ -302,8 +304,8 @@ func putUsers(db execer, us []users.User) error {
 		if updated.IsZero() {
 			updated = created
 		}
-		if _, err := db.Exec(`INSERT INTO users (username, password_hash, is_admin, restricted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			u.Username, u.PasswordHash, u.IsAdmin, u.Restricted,
+		if _, err := db.Exec(`INSERT INTO users (username, password_hash, is_admin, is_super_admin, restricted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			u.Username, u.PasswordHash, u.IsAdmin || u.IsSuperAdmin, u.IsSuperAdmin, u.Restricted,
 			created.UTC().Format(time.RFC3339Nano), updated.UTC().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("user %q: %w", u.Username, err)
 		}

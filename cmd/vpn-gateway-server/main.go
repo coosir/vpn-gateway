@@ -216,6 +216,7 @@ func run(configPath string, check bool, logLevel string) error {
 			Grace:    cfg.Alerts.Grace,
 			Label:    alertLabel(cfg),
 			IsManual: mgr.IsManual,
+			Muted:    func(name string) bool { cfg, ok := mgr.Config(name); return !ok || cfg.AlertsDisabled },
 			Log:      log.With("component", "alert"),
 		})
 		wg.Add(1)

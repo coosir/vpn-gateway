@@ -88,6 +88,7 @@ type Config struct {
 
 // UserConfig describes an authorized user on the server.
 type UserConfig struct {
+	IsSuperAdmin bool   `yaml:"is_super_admin,omitempty" json:"is_super_admin,omitempty"`
 	Username     string `yaml:"username" json:"username"`
 	PasswordHash string `yaml:"password_hash" json:"password_hash"`
 	IsAdmin      bool   `yaml:"is_admin,omitempty" json:"is_admin,omitempty"`
@@ -198,6 +199,7 @@ const DefaultAlertGrace = 3 * time.Minute
 // TunnelConfig describes one VPN connection. Each becomes one container and
 // one trojan user.
 type TunnelConfig struct {
+	AlertsDisabled bool `yaml:"alerts_disabled,omitempty" json:"alerts_disabled,omitempty"`
 	// Name identifies the tunnel everywhere: container name, trojan user,
 	// routing rule target. It must be a valid DNS label.
 	Name string `yaml:"name" json:"name,omitempty"`

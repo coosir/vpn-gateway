@@ -208,3 +208,30 @@ func TestBarkReportsFailure(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestMuteDropsPendingOutageAndRecovery(t *testing.T) {
+	w, now := newTestWatcher()
+	muted := false
+	w.opts.Muted = func(name string) bool { return name == "a" && muted }
+	down := tunnel.Event{Tunnel: snap("a", true, contract.StateDown, false)}
+	w.observe(down)
+	muted = true
+	*now = now.Add(5 * time.Minute)
+	w.check()
+	down.StoodDown = true
+	w.observe(down)
+	w.observe(tunnel.Event{Tunnel: snap("a", true, contract.StateUp, true)})
+	if got := drain(w); len(got) != 0 {
+		t.Fatal(got)
+	}
+	muted = false
+	w.observe(down)
+	if got := drain(w); len(got) != 1 {
+		t.Fatal(got)
+	}
+	muted = true
+	w.observe(tunnel.Event{Tunnel: snap("a", true, contract.StateUp, true)})
+	if got := drain(w); len(got) != 0 {
+		t.Fatal(got)
+	}
+}

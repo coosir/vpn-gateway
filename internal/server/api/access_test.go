@@ -132,3 +132,44 @@ func TestAUserSeesOnlyTheTunnelsTheyMayUse(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminRolesAndOwnPassword(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	um, err := users.NewManager(t.TempDir(), nil, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := um.Add("admin", "oldpass", true); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := um.Authenticate("admin", "oldpass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(nil, "master", um, log).Handler()
+	call := func(tok, method, path, body string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/"+path, bytes.NewBufferString(body))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, want, w.Body)
+		}
+	}
+	call(token, "GET", "admin/info", "", 200)
+	for _, pair := range [][2]string{{"GET", "users"}, {"POST", "users"}, {"PUT", "users/admin"}, {"DELETE", "users/admin"}, {"GET", "users/admin/subscriptions"}, {"POST", "users/admin/subscriptions"}, {"DELETE", "users/admin/subscriptions/id"}} {
+		call(token, pair[0], pair[1], "", 403)
+	}
+	call("master", "PUT", "users/admin", `{"is_super_admin":true}`, 200)
+	call(token, "GET", "users", "", 200)
+	call("master", "PUT", "users/admin", `{"is_super_admin":false}`, 200)
+	call(token, "GET", "users", "", 403)
+	call("master", "PUT", "auth/password", "", 403)
+	call(token, "PUT", "auth/password", `{"current_password":"wrong","new_password":"newpass"}`, 400)
+	call(token, "PUT", "auth/password", `{"username":"other","current_password":"oldpass","new_password":"newpass"}`, 200)
+	call(token, "GET", "admin/info", "", 401)
+	if _, admin, err := um.Authenticate("admin", "newpass"); err != nil || !admin {
+		t.Fatal("new password or role incorrect")
+	}
+}
