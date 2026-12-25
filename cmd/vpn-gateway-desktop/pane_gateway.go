@@ -13,8 +13,9 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 )
 
-// gatewayPane is the web interface's gateway: its switch and facts, its
-// settings, and importing the bundle the server issued.
+// gatewayPane is everything about the enterprise gateway in one place: its
+// switch, the server and who is signed in to it, importing the bundle the
+// server issued, and what its tunnels carry.
 func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
 	switching := core.NewSignal(cx, false)
@@ -23,8 +24,9 @@ func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 	return []core.Node{
 		paneHeader(cx, func() string { return t("gw.title") }, func() string { return t("gw.sub") }),
 		gatewayCard(cx, k, switching, false),
-		core.Show{When: configured, Then: func(cx *core.Scope) core.Node { return gatewaySettings(cx, k) }},
+		gatewayAccount(cx, k),
 		bundleImport(cx, k),
+		core.Show{When: configured, Then: func(cx *core.Scope) core.Node { return gatewayRouting(cx, k) }},
 	}
 }
 
@@ -39,12 +41,129 @@ func draftOfSaved[T comparable](cx *core.Scope, saved func() T) *core.Signal[T] 
 	return s
 }
 
-func gatewaySettings(cx *core.Scope, k *ctl) core.Node {
+// gatewayAccount is where the gateway is and who is signed in to it: a form
+// to sign in with while nobody is, and otherwise changing the password and
+// signing out.
+func gatewayAccount(cx *core.Scope, k *ctl) core.Node {
+	t := k.t
+	gw := func() client.GatewayStatus { return k.st().Session.Gateway }
+	signedIn := core.NewMemo(cx, func() bool { return gw().SignedIn })
+	n := core.NewSignal(cx, note{})
+	busy := core.NewSignal(cx, false)
+	changing := core.NewSignal(cx, false)
+	address := draftOfSaved(cx, func() string { return gw().APIURL })
+	user, pass := core.NewSignal(cx, ""), core.NewSignal(cx, "")
+	current, next, again := core.NewSignal(cx, ""), core.NewSignal(cx, ""), core.NewSignal(cx, "")
+
+	// Passwords do not stay in the window once they have been used.
+	forget := func() {
+		for _, s := range []*core.Signal[string]{pass, current, next, again} {
+			s.Set("")
+		}
+		changing.Set(false)
+	}
+	do := func(done string, fn func(ctx context.Context, a *api) error) {
+		k.run(busy, n, done, func(ctx context.Context, a *api) error {
+			err := fn(ctx, a)
+			if err == nil {
+				k.app.Post(forget)
+			}
+			return err
+		})
+	}
+	signIn := func() {
+		at, u, p := strings.TrimSpace(address.GetUntracked()), strings.TrimSpace(user.GetUntracked()), pass.GetUntracked()
+		do(t("gw.signedIn"), func(ctx context.Context, a *api) error { return a.SignIn(ctx, at, u, p) })
+	}
+	change := func() {
+		c, p := current.GetUntracked(), next.GetUntracked()
+		switch {
+		case c == "" || p == "":
+			n.Set(note{Text: t("gw.passEmpty"), Kind: "bad"})
+			return
+		case p != again.GetUntracked():
+			n.Set(note{Text: t("gw.passMismatch"), Kind: "bad"})
+			return
+		}
+		do(t("gw.passChanged"), func(ctx context.Context, a *api) error { return a.ChangePassword(ctx, c, p) })
+	}
+
+	input := func(s *core.Signal[string], name, placeholder, id string, masked bool, submit func()) core.Node {
+		return field{Value: s.Get, OnChange: s.Set, OnSubmit: func(string) { submit() }, Masked: masked, TestID: id,
+			Placeholder: func() string { return t(placeholder) }, Label: func() string { return t(name) }}
+	}
+	fact := func(name string, value func() string) core.Node {
+		return row(0,
+			label(cx, func() string { return t(name) + ": " }, dimText(12.5)),
+			label(cx, value, inkText(12.5, core.FontWeightSemibold)),
+		)
+	}
+
+	return card(cx, column(16,
+		cardTitle(cx, func() string { return t("gw.account") }),
+		core.Show{When: signedIn.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return column(16,
+					wrapRow(18,
+						fact("gw.address", func() string { return gw().APIURL }),
+						fact("gw.user", func() string {
+							if u := gw().Username; u != "" {
+								return u
+							}
+							return t("gw.signedIn")
+						}),
+					),
+					core.Show{When: changing.Get,
+						Then: func(cx *core.Scope) core.Node {
+							return column(16,
+								formField(cx, nil, func() string { return t("gw.passHint") }, column(10,
+									input(current, "gw.curPass", "gw.curPass", "gateway-pass-current", true, change),
+									input(next, "gw.newPass", "gw.newPass", "gateway-pass-new", true, change),
+									input(again, "gw.newPass2", "gw.newPass2", "gateway-pass-again", true, change),
+								)),
+								wrapRow(8,
+									act{TestID: "gateway-pass-save", Kind: btnPrimary, Text: func() string { return t("gw.passSave") }, Disabled: busy.Get, OnPress: change},
+									act{TestID: "gateway-pass-cancel", Kind: btnQuiet, Text: func() string { return t("nodes.cancel") },
+										OnPress: func() { forget(); n.Set(note{}) }},
+									noteView(cx, n),
+								),
+							)
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return wrapRow(8,
+								act{TestID: "gateway-pass-open", Text: func() string { return t("gw.changePassword") },
+									OnPress: func() { n.Set(note{}); changing.Set(true) }},
+								act{TestID: "gateway-signout", Text: func() string { return t("gw.signOut") }, Disabled: busy.Get, OnPress: func() {
+									do(t("gw.signedOutDone"), func(ctx context.Context, a *api) error { return a.SignOut(ctx) })
+								}},
+								noteView(cx, n),
+							)
+						},
+					},
+				)
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return column(16,
+					formField(cx, func() string { return t("gw.address") }, nil,
+						input(address, "gw.address", "gw.addressPh", "gateway-address", false, signIn)),
+					formField(cx, func() string { return t("gw.user") }, func() string { return t("gw.signInHint") }, row(10,
+						input(user, "auth.username", "auth.username", "gateway-username", false, signIn),
+						input(pass, "auth.password", "auth.password", "gateway-password", true, signIn),
+					)),
+					wrapRow(8,
+						act{TestID: "gateway-signin", Kind: btnPrimary, Text: func() string { return t("gw.signIn") }, Disabled: busy.Get, OnPress: signIn},
+						noteView(cx, n),
+					),
+				)
+			},
+		},
+	))
+}
+
+func gatewayRouting(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
 	n := core.NewSignal(cx, note{})
 	saving := core.NewSignal(cx, false)
-	user := draftOfSaved(cx, func() string { return k.st().Client.Username })
-	pass := draftOfSaved(cx, func() string { return k.st().Client.Password })
 	onFail := draftOfSaved(cx, func() string {
 		if v := k.st().Client.OnFailure; v != "" {
 			return v
@@ -55,22 +174,14 @@ func gatewaySettings(cx *core.Scope, k *ctl) core.Node {
 	autoDomains := draftOfSaved(cx, func() bool { return k.st().Client.AutoDomains })
 
 	save := func() {
-		u, p := strings.TrimSpace(user.GetUntracked()), strings.TrimSpace(pass.GetUntracked())
 		f, r, d := onFail.GetUntracked(), autoRoutes.GetUntracked(), autoDomains.GetUntracked()
 		k.run(saving, n, t("gw.saved"), func(ctx context.Context, a *api) error {
-			return a.SetSettings(ctx, settingsPatch{Username: &u, Password: &p, OnFailure: &f, AutoRoutes: &r, AutoDomains: &d})
+			return a.SetSettings(ctx, settingsPatch{OnFailure: &f, AutoRoutes: &r, AutoDomains: &d})
 		})
 	}
 
 	return card(cx, column(18,
 		cardTitle(cx, func() string { return t("gw.settingsTitle") }),
-		formField(cx, func() string { return t("settings.auth") }, func() string { return t("settings.auth.b") },
-			row(10,
-				field{Value: user.Get, OnChange: user.Set, Placeholder: func() string { return t("auth.username") },
-					Label: func() string { return t("auth.username") }, TestID: "gateway-username"},
-				field{Value: pass.Get, OnChange: pass.Set, Masked: true, Placeholder: func() string { return t("auth.password") },
-					Label: func() string { return t("auth.password") }, TestID: "gateway-password"},
-			)),
 		formField(cx, func() string { return t("settings.onfail") }, func() string { return t("settings.onfail.b") },
 			choice(cx, func() []ui.Option[string] {
 				return []ui.Option[string]{opt(client.TargetDirect, t("t.direct")), opt(client.TargetBlock, t("t.block"))}
@@ -88,9 +199,8 @@ func gatewaySettings(cx *core.Scope, k *ctl) core.Node {
 	))
 }
 
-// bundleImport takes the bundle the server issued: from a file or pasted,
-// with the account to sign in with when there is no gateway yet. Tucked away
-// once there is one.
+// bundleImport takes the bundle the server issued: from the file beside the
+// application, one picked, or pasted. Tucked away once there is a gateway.
 func bundleImport(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
 	configured := func() bool { return k.st().Session.Gateway.Configured }
@@ -103,9 +213,27 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 	n := core.NewSignal(cx, note{})
 	importing := core.NewSignal(cx, false)
 	text := core.NewSignal(cx, "")
-	user := core.NewSignal(cx, "")
-	pass := core.NewSignal(cx, "")
+	found := core.NewSignal(cx, "")
+	dirs := k.conn.bundleDirs
+	go func() {
+		path := findBundle(dirs)
+		cx.Post(func() { found.Set(path) })
+	}()
 
+	// take imports what read returns. Reading is disk work, so it happens off
+	// the graph goroutine along with the request.
+	take := func(read func() ([]byte, error)) {
+		k.run(importing, n, t("setup.done"), func(ctx context.Context, a *api) error {
+			raw, err := read()
+			if err == nil {
+				err = a.ImportBundle(ctx, raw)
+			}
+			if err == nil {
+				k.app.Post(func() { text.Set("") })
+			}
+			return err
+		})
+	}
 	pick := func() {
 		cx.PickFiles(core.PickFilesOptions{Types: []string{"json"}, TypesName: "client.json", Title: t("setup.pick")},
 			func(files []core.File, err error) {
@@ -117,22 +245,9 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 					return
 				}
 				f := files[0]
-				// Reading is disk work, off the graph goroutine.
-				go func() {
-					r, err := f.Open()
-					var raw []byte
-					if err == nil {
-						raw, err = io.ReadAll(io.LimitReader(r, 4<<20))
-						r.Close()
-					}
-					k.app.Post(func() {
-						if err != nil {
-							n.Set(note{Text: err.Error(), Kind: "bad"})
-							return
-						}
-						text.Set(string(raw))
-					})
-				}()
+				take(func() ([]byte, error) {
+					return readBundle(func() (io.ReadCloser, error) { return f.Open() })
+				})
 			})
 	}
 	save := func() {
@@ -141,24 +256,7 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 			n.Set(note{Text: t("setup.empty"), Kind: "bad"})
 			return
 		}
-		u, p := strings.TrimSpace(user.GetUntracked()), strings.TrimSpace(pass.GetUntracked())
-		k.run(importing, n, t("setup.done"), func(ctx context.Context, a *api) error {
-			if err := a.ImportBundle(ctx, []byte(raw)); err != nil {
-				return err
-			}
-			if u != "" || p != "" {
-				if err := a.SetSettings(ctx, settingsPatch{Username: &u, Password: &p}); err != nil {
-					return err
-				}
-			}
-			k.app.Post(func() {
-				text.Set("")
-				user.Set("")
-				pass.Set("")
-				open.Set(false)
-			})
-			return nil
-		})
+		take(func() ([]byte, error) { return []byte(raw), nil })
 	}
 
 	step := func(title, body string, children ...core.Node) core.Node {
@@ -185,6 +283,16 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 		core.Show{When: open.Get, Then: func(cx *core.Scope) core.Node {
 			return column(16,
 				label(cx, func() string { return t("setup.sub") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.dim} }),
+				label(cx, func() string { return t("setup.beside") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.dim} }),
+				core.Show{When: func() bool { return found.Get() != "" && configured() }, Then: func(cx *core.Scope) core.Node {
+					return wrapRow(10,
+						label(cx, func() string { return t("setup.found", found.Get()) }, inkText(12.5, core.FontWeightMedium)),
+						act{TestID: "bundle-beside", Text: func() string { return t("setup.foundUse") }, Disabled: importing.Get, OnPress: func() {
+							path := found.GetUntracked()
+							take(func() ([]byte, error) { return readBundle(openPath(path)) })
+						}},
+					)
+				}},
 				step("setup.s1.t", "setup.s1.b", core.View{
 					StyleFunc: func() core.Style {
 						p := pal(cx)
@@ -195,22 +303,14 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 				}),
 				step("setup.s2.t", "setup.s2.b",
 					row(12,
-						act{TestID: "bundle-pick", Text: func() string { return t("setup.pick") }, OnPress: pick},
+						act{TestID: "bundle-pick", Kind: btnPrimary, Text: func() string { return t("setup.pick") }, Disabled: importing.Get, OnPress: pick},
 						label(cx, func() string { return t("setup.or") }, func(p palette) core.Style { return core.Style{FontSize: 11.5, Color: p.faint} }),
 					),
 					field{Value: text.Get, OnChange: text.Set, Multiline: true, Rows: 6, Mono: true, TestID: "bundle-text",
 						Placeholder: func() string { return t("setup.paste") }, Label: func() string { return t("setup.s2.t") }},
 				),
-				core.Show{When: func() bool { return !configured() }, Then: func(cx *core.Scope) core.Node {
-					return step("setup.s3.t", "setup.s3.b", row(10,
-						field{Value: user.Get, OnChange: user.Set, Placeholder: func() string { return t("auth.username") },
-							Label: func() string { return t("auth.username") }, TestID: "bundle-user"},
-						field{Value: pass.Get, OnChange: pass.Set, Masked: true, Placeholder: func() string { return t("auth.password") },
-							Label: func() string { return t("auth.password") }, TestID: "bundle-pass"},
-					))
-				}},
 				wrapRow(8,
-					act{TestID: "bundle-import", Kind: btnPrimary, Text: func() string { return t("setup.save") }, Disabled: importing.Get, OnPress: save},
+					act{TestID: "bundle-import", Text: func() string { return t("setup.save") }, Disabled: importing.Get, OnPress: save},
 					noteView(cx, n),
 				),
 			)

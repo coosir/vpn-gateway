@@ -129,6 +129,9 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 	}{
 		{func() error { return a.SelectNode(ctx, "node-a") }, "POST /api/nodes/select", `{"id":"node-a"}`},
 		{func() error { return a.SetGateway(ctx, false) }, "POST /api/gateway", `{"enabled":false}`},
+		{func() error { return a.SignIn(ctx, "gw", "bob", "pw") }, "POST /api/gateway/login", `{"address":"gw","password":"pw","username":"bob"}`},
+		{func() error { return a.SignOut(ctx) }, "POST /api/gateway/logout", ""},
+		{func() error { return a.ChangePassword(ctx, "a", "b") }, "PUT /api/gateway/password", `{"current_password":"a","new_password":"b"}`},
 		{func() error { return a.AddNode(ctx, "ss://x") }, "POST /api/nodes", `{"url":"ss://x"}`},
 		{func() error { return a.DeleteNode(ctx, "a/b") }, "DELETE /api/nodes/a/b", ""},
 		{func() error { return a.Defer(ctx, "p1") }, "DELETE /api/prompts/p1", ""},

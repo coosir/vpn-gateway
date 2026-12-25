@@ -136,13 +136,12 @@ func startFullStack(t *testing.T, cfg *Config, names ...string) *fullStack {
 		up[n] = true
 	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/auth/login" || r.URL.Path == "/api/v1/login" {
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{"ok": true, "token": "test-token"})
-			return
-		}
 		if r.Header.Get("Authorization") != "Bearer test-token" {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/api/v1/auth/me" {
+			json.NewEncoder(w).Encode(map[string]any{"username": "alice"})
 			return
 		}
 		mu.Lock()
@@ -181,7 +180,7 @@ func startFullStack(t *testing.T, cfg *Config, names ...string) *fullStack {
 	cfg.Bundle = "unused"
 	cfg.applyDefaults()
 
-	c, err := New(context.Background(), cfg, bundle, slog.New(slog.DiscardHandler))
+	c, err := New(context.Background(), cfg, bundle, "test-token", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("build client: %v", err)
 	}

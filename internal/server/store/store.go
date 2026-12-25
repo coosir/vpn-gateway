@@ -64,6 +64,17 @@ var migrations = []string{
 	`CREATE TABLE subscriptions (id TEXT PRIMARY KEY, record TEXT NOT NULL);`,
 	// 4: existing administrators retain tunnel management only.
 	`ALTER TABLE users ADD COLUMN is_super_admin INTEGER NOT NULL DEFAULT 0;`,
+	// 5: sign-ins that outlive a restart. The token itself is not in here, only
+	// its hash, so what reads this file cannot sign in as anybody. No foreign
+	// key, for the same reason as subscriptions.
+	`CREATE TABLE sessions (
+		token_hash TEXT PRIMARY KEY,
+		username   TEXT NOT NULL,
+		stamp      TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		used_at    TEXT NOT NULL
+	);
+	CREATE INDEX sessions_username ON sessions (username);`,
 }
 
 // Store is the server's database.
@@ -319,6 +330,47 @@ func putUsers(db execer, us []users.User) error {
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
+// LoadSessions implements users.SessionStore.
+func (s *Store) LoadSessions() ([]users.SavedSession, error) {
+	rows, err := s.db.Query(`SELECT token_hash, username, stamp, created_at, used_at FROM sessions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []users.SavedSession
+	for rows.Next() {
+		var x users.SavedSession
+		var created, used string
+		if err := rows.Scan(&x.Hash, &x.Username, &x.Stamp, &created, &used); err != nil {
+			return nil, err
+		}
+		x.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+		x.UsedAt, _ = time.Parse(time.RFC3339Nano, used)
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// PutSession implements users.SessionStore.
+func (s *Store) PutSession(x users.SavedSession) error {
+	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, username, stamp, created_at, used_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(token_hash) DO UPDATE SET used_at = excluded.used_at`,
+		x.Hash, x.Username, x.Stamp, x.CreatedAt.UTC().Format(time.RFC3339Nano), x.UsedAt.UTC().Format(time.RFC3339Nano))
+	return err
+}
+
+// DeleteSession implements users.SessionStore.
+func (s *Store) DeleteSession(hash string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hash)
+	return err
+}
+
+// DeleteUserSessions implements users.SessionStore.
+func (s *Store) DeleteUserSessions(username string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE username = ?`, username)
+	return err
+}
 
 // LoadSubscriptions implements subscription.Store.
 func (s *Store) LoadSubscriptions() ([]subscription.Record, error) {

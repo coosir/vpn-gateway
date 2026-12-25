@@ -110,6 +110,13 @@ type conn struct {
 	// reaches the real one.
 	act func(action) error
 
+	// bundleDirs are where a client.json somebody was given along with the
+	// application would be. imported is set once one has been tried, so a
+	// file that does not work is not tried again each time the service comes
+	// back. It is only touched on the graph goroutine.
+	bundleDirs []string
+	imported   bool
+
 	mu    sync.Mutex
 	state connState
 	api   *api
@@ -123,6 +130,7 @@ func newConn(configPath string, log *slog.Logger, publish func(connState)) *conn
 		wake:       make(chan struct{}, 1),
 	}
 	c.act = c.do
+	c.bundleDirs = besideApp()
 	return c
 }
 

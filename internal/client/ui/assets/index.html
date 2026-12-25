@@ -1039,8 +1039,8 @@ input:checked + .slider:before { transform: translateX(18px); }
 .gw-card .gw-top .grow { flex: 1; min-width: 0; }
 .gw-card .gw-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .gw-card .gw-sub { font-size: 12px; color: var(--dim); margin-top: 3px; overflow-wrap: anywhere; }
-.gw-card .gw-facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--dim); }
-.gw-card .gw-facts b { color: var(--ink); font-weight: 600; }
+.gw-facts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--dim); }
+.gw-facts b { color: var(--ink); font-weight: 600; }
 .switch.big { transform: scale(1.25); transform-origin: right center; }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
@@ -1395,16 +1395,70 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
           <div class="gw-facts" id="gw-facts"></div>
         </div>
 
+        <div class="card" style="margin-bottom:16px;" id="gw-account">
+          <div class="card-title" style="margin-bottom:12px;" data-i18n="gw.account"></div>
+          <div id="gw-login">
+            <div class="field">
+              <label for="gw-address" data-i18n="gw.address"></label>
+              <input type="text" id="gw-address" data-i18n-ph="gw.addressPh" autocomplete="url" autocapitalize="off" spellcheck="false">
+            </div>
+            <div class="field">
+              <div style="display:flex; gap:10px;">
+                <input type="text" id="gw-username" data-i18n-ph="auth.username" autocomplete="username" autocapitalize="off" spellcheck="false">
+                <input type="password" id="gw-password" data-i18n-ph="auth.password" autocomplete="current-password">
+              </div>
+              <p class="hint" data-i18n="gw.signInHint"></p>
+            </div>
+          </div>
+          <div id="gw-signed" hidden>
+            <div class="gw-facts" id="gw-account-facts" style="margin:0 0 14px;"></div>
+            <div id="gw-pass-form" hidden>
+              <div class="field"><input type="password" id="gw-pass-cur" data-i18n-ph="gw.curPass" autocomplete="current-password"></div>
+              <div class="field"><input type="password" id="gw-pass-new" data-i18n-ph="gw.newPass" autocomplete="new-password"></div>
+              <div class="field">
+                <input type="password" id="gw-pass-new2" data-i18n-ph="gw.newPass2" autocomplete="new-password">
+                <p class="hint" data-i18n="gw.passHint"></p>
+              </div>
+            </div>
+          </div>
+          <div class="toolbar">
+            <button class="act primary" id="gw-signin" data-i18n="gw.signIn"></button>
+            <button class="act primary" id="gw-pass-save" data-i18n="gw.passSave" hidden></button>
+            <button class="act quiet" id="gw-pass-cancel" data-i18n="nodes.cancel" hidden></button>
+            <button class="act" id="gw-pass-open" data-i18n="gw.changePassword" hidden></button>
+            <button class="act" id="gw-signout" data-i18n="gw.signOut" hidden></button>
+            <span class="note" id="gw-account-note"></span>
+          </div>
+        </div>
+
+        <details class="card" id="gw-import" style="margin-bottom:16px;">
+          <summary class="card-title" style="cursor:pointer;" data-i18n="setup.title"></summary>
+          <p class="hint" style="margin:8px 0 14px;" data-i18n="setup.sub"></p>
+        <div style="margin-bottom:16px;">
+          <div style="font-weight:600; margin-bottom:6px;" data-i18n="setup.s1.t"></div>
+          <p style="font-size:12px; color:var(--dim); margin:0 0 8px;" data-i18n="setup.s1.b"></p>
+          <pre style="background:var(--bg); border:1px solid var(--hair); padding:10px; border-radius:var(--radius); font-family:var(--mono); font-size:12px; margin:0; overflow-x:auto;">vgctl -config /etc/vpn-gateway/config.yaml client-config &gt; client.json</pre>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <div style="font-weight:600; margin-bottom:6px;" data-i18n="setup.s2.t"></div>
+          <p style="font-size:12px; color:var(--dim); margin:0 0 8px;" data-i18n="setup.s2.b"></p>
+          <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+            <input type="file" id="bundle-file" accept=".json,application/json" hidden>
+            <button class="act" id="bundle-pick" data-i18n="setup.pick"></button>
+            <span style="font-size:11.5px; color:var(--faint);" data-i18n="setup.or"></span>
+          </div>
+          <textarea id="bundle-text" rows="6" spellcheck="false" data-i18n-ph="setup.paste" style="font-family:var(--mono); font-size:12px;"></textarea>
+        </div>
+
+          <div class="toolbar">
+            <button class="act primary" id="bundle-save" data-i18n="setup.save"></button>
+            <span class="note" id="setup-note"></span>
+          </div>
+        </details>
+
         <div class="card" style="margin-bottom:16px;" id="gw-settings-card">
           <div class="card-title" style="margin-bottom:12px;" data-i18n="gw.settingsTitle"></div>
-          <div class="field">
-            <label data-i18n="settings.auth"></label>
-            <div style="display:flex; gap:10px; margin-top:6px;">
-              <input type="text" id="set-username" data-i18n-ph="auth.username" autocomplete="username">
-              <input type="password" id="set-password" data-i18n-ph="auth.password" autocomplete="current-password">
-            </div>
-            <p class="hint" data-i18n="settings.auth.b"></p>
-          </div>
           <div class="field">
             <label data-i18n="settings.onfail"></label>
             <select id="set-onfail">
@@ -1440,40 +1494,6 @@ details.more > summary { cursor: pointer; font-size: 12px; color: var(--primary)
             <span class="note" id="gw-settings-note"></span>
           </div>
         </div>
-
-        <details class="card" id="gw-import" style="margin-bottom:16px;">
-          <summary class="card-title" style="cursor:pointer;" data-i18n="setup.title"></summary>
-          <p class="hint" style="margin:8px 0 14px;" data-i18n="setup.sub"></p>
-        <div style="margin-bottom:16px;">
-          <div style="font-weight:600; margin-bottom:6px;" data-i18n="setup.s1.t"></div>
-          <p style="font-size:12px; color:var(--dim); margin:0 0 8px;" data-i18n="setup.s1.b"></p>
-          <pre style="background:var(--bg); border:1px solid var(--hair); padding:10px; border-radius:var(--radius); font-family:var(--mono); font-size:12px; margin:0; overflow-x:auto;">vgctl -config /etc/vpn-gateway/config.yaml client-config &gt; client.json</pre>
-        </div>
-
-        <div style="margin-bottom:16px;">
-          <div style="font-weight:600; margin-bottom:6px;" data-i18n="setup.s2.t"></div>
-          <p style="font-size:12px; color:var(--dim); margin:0 0 8px;" data-i18n="setup.s2.b"></p>
-          <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
-            <input type="file" id="bundle-file" accept=".json,application/json" hidden>
-            <button class="act" id="bundle-pick" data-i18n="setup.pick"></button>
-            <span style="font-size:11.5px; color:var(--faint);" data-i18n="setup.or"></span>
-          </div>
-          <textarea id="bundle-text" rows="6" spellcheck="false" data-i18n-ph="setup.paste" style="font-family:var(--mono); font-size:12px;"></textarea>
-        </div>
-
-          <div style="margin-bottom:16px;" id="setup-creds">
-            <div style="font-weight:600; margin-bottom:6px;" data-i18n="setup.s3.t"></div>
-            <p style="font-size:12px; color:var(--dim); margin:0 0 8px;" data-i18n="setup.s3.b"></p>
-            <div style="display:flex; gap:10px;">
-              <input type="text" id="bundle-user" data-i18n-ph="auth.username" autocomplete="username">
-              <input type="password" id="bundle-pass" data-i18n-ph="auth.password" autocomplete="current-password">
-            </div>
-          </div>
-          <div class="toolbar">
-            <button class="act primary" id="bundle-save" data-i18n="setup.save"></button>
-            <span class="note" id="setup-note"></span>
-          </div>
-        </details>
       </section>
 
       <!-- ================= 2. 隧道管理 (TUNNELS) ================= -->
@@ -2114,7 +2134,7 @@ const STRINGS = {
     "req.tipRule": "规则", "req.tipChain": "链路", "req.tipError": "错误",
 
     "settings.title": "客户端设置", "settings.sub": "流量接管方式、DNS 等全局设置。改动会立即生效，已连接时会自动重建路由引擎。",
-    "settings.auth": "用户认证凭据", "settings.auth.b": "登录企业网关服务端所需的用户名与密码。",
+
     "settings.ingress": "流量接管方式", "settings.tun": "TUN 虚拟网卡", "settings.tun.b": "全自动接管整机网络流量，需管理员权限",
     "settings.proxy": "本地代理端口", "settings.proxy.b": "提供本地 HTTP/SOCKS5 代理端口，无需系统权限",
     "settings.tunAdvanced": "TUN 高级设置",
@@ -2133,13 +2153,13 @@ const STRINGS = {
     "settings.save": "保存设置", "settings.saved": "设置已保存并生效",
 
     "config.title": "运行配置", "config.sub": "路由引擎当前正在执行的底层完整 JSON 配置。",
-    "setup.title": "导入 / 更换网关配置", "setup.sub": "将服务端签发的 client.json 导入客户端即可使用企业网关。",
+    "setup.title": "导入 client.json", "setup.sub": "client.json 由服务端签发，包含网关地址与证书。连接旧版服务端，或需要更换网关时使用。",
     "setup.s1.t": "1. 服务端生成配置", "setup.s1.b": "在 vpn-gateway-server 运行机器上执行命令导出：",
-    "setup.s2.t": "2. 导入配置 Bundle", "setup.s2.b": "选择文件或直接粘贴 JSON 内容：",
-    "setup.s3.t": "3. 用户凭据 (可选)", "setup.s3.b": "如果网关配置了账号密码，请在此填写：",
+    "setup.s2.t": "2. 导入", "setup.s2.b": "选择文件即可导入，也可以粘贴内容：",
+
     "setup.pick": "选择 client.json 文件…", "setup.or": "或直接粘贴配置内容",
     "setup.paste": "{\n  \"version\": 1,\n  \"server\": { … },\n  \"tunnels\": [ … ]\n}",
-    "setup.save": "导入并保存配置", "setup.empty": "请先选择文件或粘贴 Bundle 内容。", "setup.done": "配置已成功导入！",
+    "setup.save": "导入粘贴的内容", "setup.empty": "请先选择文件或粘贴 Bundle 内容。", "setup.done": "配置已导入",
 
     "auth.username": "用户名", "auth.password": "密码",
     "prompt.later": "稍后处理", "prompt.send": "提交验证", "prompt.clear": "清除重选", "prompt.expires": "%s 后过期", "prompt.expired": "验证已过期",
@@ -2164,14 +2184,14 @@ const STRINGS = {
     "gw.sub": "连接公司的 vpn-gateway 服务端，把访问内网的流量交给对应的 VPN 隧道。它的规则优先于代理分流规则，可以单独开关。",
     "gw.switchTitle": "企业网关开关",
     "gw.manage": "管理",
-    "gw.settingsTitle": "网关设置",
+    "gw.settingsTitle": "路由选项",
     "gw.unconfigured": "未配置",
     "gw.off": "已关闭",
     "gw.idle": "随连接启动",
     "gw.connecting": "连接中…",
     "gw.connected": "已连接",
     "gw.failed": "连接失败",
-    "gw.subUnconfigured": "尚未导入企业网关配置。导入服务端签发的 client.json 后即可使用。",
+    "gw.subUnconfigured": "尚未配置企业网关。填写网关地址登录，或导入服务端签发的 client.json。",
     "gw.subOff": "已关闭。内网流量不会走 VPN 隧道，代理功能不受影响。",
     "gw.subIdle": "已开启，将随路由引擎一起连接。打开开关可一键连接。",
     "gw.subConnecting": "正在登录网关服务端…",
@@ -2179,9 +2199,28 @@ const STRINGS = {
     "gw.subFailed": "网关连接失败，代理功能不受影响。",
     "gw.server": "服务端",
     "gw.tunnelsUp": "在线隧道",
-    "gw.user": "用户",
-    "gw.importNow": "导入配置",
-    "gw.saved": "网关设置已保存",
+    "gw.user": "账号",
+    "gw.importNow": "去配置",
+    "gw.signedOut": "未登录",
+    "gw.subSignedOut": "登录后即可使用企业网关。",
+    "gw.account": "服务器与账号",
+    "gw.address": "网关地址",
+    "gw.addressPh": "gw.example.com 或 http://10.0.0.1:8642",
+    "gw.signInHint": "客户端只保存登录后的令牌，不保存密码。",
+    "gw.signIn": "登录",
+    "gw.signOut": "退出登录",
+    "gw.signedIn": "已登录",
+    "gw.signedOutDone": "已退出登录",
+    "gw.changePassword": "修改密码",
+    "gw.curPass": "当前密码",
+    "gw.newPass": "新密码",
+    "gw.newPass2": "再次输入新密码",
+    "gw.passSave": "保存新密码",
+    "gw.passHint": "修改后，其他设备上的登录会失效。",
+    "gw.passEmpty": "请填写当前密码和新密码。",
+    "gw.passMismatch": "两次输入的新密码不一致。",
+    "gw.passChanged": "密码已修改",
+    "gw.saved": "路由选项已保存",
     "home.statGatewayOff": "未启用",
     "nodes.modalEditSub": "编辑订阅",
     "nodes.subNamePh": "留空则使用订阅域名",
@@ -2403,7 +2442,7 @@ const STRINGS = {
     "req.tipRule": "Rule", "req.tipChain": "Chain", "req.tipError": "Error",
 
     "settings.title": "Settings", "settings.sub": "How traffic is captured, DNS and other global settings. Changes apply at once; a running engine is rebuilt.",
-    "settings.auth": "User Authentication", "settings.auth.b": "Credentials for the enterprise gateway server.",
+
     "settings.ingress": "Traffic Ingress", "settings.tun": "TUN Interface", "settings.tun.b": "Captures all system traffic, requires privileges",
     "settings.proxy": "Local Proxy Port", "settings.proxy.b": "Exposes local HTTP/SOCKS5 proxy port",
     "settings.tunAdvanced": "TUN advanced",
@@ -2422,13 +2461,13 @@ const STRINGS = {
     "settings.save": "Save Settings", "settings.saved": "Settings saved successfully",
 
     "config.title": "Engine Config", "config.sub": "Current active JSON configuration executed by routing engine.",
-    "setup.title": "Import / Replace Gateway Bundle", "setup.sub": "Import the client.json your server issued to use the enterprise gateway.",
+    "setup.title": "Import client.json", "setup.sub": "The client.json a server issues carries its address and certificate. Use it with an older server, or to move to another gateway.",
     "setup.s1.t": "1. Generate Bundle on Server", "setup.s1.b": "Run vgctl on your vpn-gateway-server machine:",
-    "setup.s2.t": "2. Import Bundle JSON", "setup.s2.b": "Select file or paste JSON content directly:",
-    "setup.s3.t": "3. Credentials (Optional)", "setup.s3.b": "If server authentication is configured, fill in below:",
+    "setup.s2.t": "2. Import it", "setup.s2.b": "Picking the file imports it. Its contents can be pasted instead:",
+
     "setup.pick": "Pick client.json file…", "setup.or": "or paste contents here",
     "setup.paste": "{\n  \"version\": 1,\n  \"server\": { … },\n  \"tunnels\": [ … ]\n}",
-    "setup.save": "Import & Save Bundle", "setup.empty": "Please pick a file or paste bundle JSON first.", "setup.done": "Bundle imported successfully!",
+    "setup.save": "Import pasted contents", "setup.empty": "Please pick a file or paste bundle JSON first.", "setup.done": "Bundle imported",
 
     "auth.username": "Username", "auth.password": "Password",
     "prompt.later": "Later", "prompt.send": "Submit", "prompt.clear": "Clear", "prompt.expires": "Expires in %s", "prompt.expired": "Challenge expired",
@@ -2453,14 +2492,14 @@ const STRINGS = {
     "gw.sub": "Connects to your company's vpn-gateway server and hands intranet traffic to its VPN tunnels. Its rules come before the proxy rules, and it has a switch of its own.",
     "gw.switchTitle": "Enterprise gateway",
     "gw.manage": "Manage",
-    "gw.settingsTitle": "Gateway settings",
+    "gw.settingsTitle": "Routing options",
     "gw.unconfigured": "Not configured",
     "gw.off": "Off",
     "gw.idle": "Starts on connect",
     "gw.connecting": "Connecting…",
     "gw.connected": "Connected",
     "gw.failed": "Failed",
-    "gw.subUnconfigured": "No enterprise gateway yet. Import the client.json your server issued to use it.",
+    "gw.subUnconfigured": "No enterprise gateway yet. Log in with its address, or import the client.json its server issued.",
     "gw.subOff": "Switched off. Intranet traffic does not use the VPN tunnels; proxying is unaffected.",
     "gw.subIdle": "On; connects together with the routing engine. Flip the switch to connect now.",
     "gw.subConnecting": "Signing in to the gateway server…",
@@ -2468,9 +2507,28 @@ const STRINGS = {
     "gw.subFailed": "The gateway could not connect; proxying is unaffected.",
     "gw.server": "Server",
     "gw.tunnelsUp": "Tunnels up",
-    "gw.user": "User",
-    "gw.importNow": "Import",
-    "gw.saved": "Gateway settings saved",
+    "gw.user": "Account",
+    "gw.importNow": "Set up",
+    "gw.signedOut": "Signed out",
+    "gw.subSignedOut": "Log in to use the enterprise gateway.",
+    "gw.account": "Server and account",
+    "gw.address": "Gateway address",
+    "gw.addressPh": "gw.example.com or http://10.0.0.1:8642",
+    "gw.signInHint": "Only the token from logging in is kept on this computer, never the password.",
+    "gw.signIn": "Log in",
+    "gw.signOut": "Log out",
+    "gw.signedIn": "Logged in",
+    "gw.signedOutDone": "Logged out",
+    "gw.changePassword": "Change password",
+    "gw.curPass": "Current password",
+    "gw.newPass": "New password",
+    "gw.newPass2": "New password again",
+    "gw.passSave": "Save new password",
+    "gw.passHint": "Other devices signed in to this account are signed out.",
+    "gw.passEmpty": "Enter the current password and a new one.",
+    "gw.passMismatch": "The new passwords do not match.",
+    "gw.passChanged": "Password changed",
+    "gw.saved": "Routing options saved",
     "home.statGatewayOff": "Not in use",
     "nodes.modalEditSub": "Edit Subscription",
     "nodes.subNamePh": "Leave empty to use the subscription's host",
@@ -2793,7 +2851,7 @@ function renderReadout(s) {
   bits.push(t("mode.title") + ": " + t("mode." + activeMode));
   bits.push(t("home.statProxy") + ": " + proxyLabel(s));
   const gw = gatewayOf(s);
-  if (gw.configured) bits.push(t("gw.title") + ": " + t("gw." + gw.phase));
+  if (gw.configured) bits.push(t("gw.title") + ": " + t("gw." + gatewayPhase(gw)));
   if (s.client.dns_default) bits.push("DNS: " + s.client.dns_default);
   $("railmeta").textContent = bits.join("\n");
 }
@@ -2839,7 +2897,7 @@ function renderHome(s) {
   const up = wanted.filter((x) => x.up).length;
   $("h-gateway-val").textContent = !gw.configured || gw.phase === "off" ? t("home.statGatewayOff")
     : gw.phase === "connected" ? up + " / " + wanted.length
-    : t("gw." + gw.phase);
+    : t("gw." + gatewayPhase(gw));
 
   $("home-active-proxy-name").textContent = proxyLabel(s);
   const n = activeNode(s);
@@ -2855,23 +2913,30 @@ function renderHome(s) {
 
   // The gateway card: a switch of its own, and a way to it when there is
   // nothing to switch yet.
-  $("home-gw-badge").textContent = t("gw." + gw.phase);
-  $("home-gw-badge").className = "badge " + gatewayBadgeClass(gw.phase);
+  $("home-gw-badge").textContent = t("gw." + gatewayPhase(gw));
+  $("home-gw-badge").className = "badge " + gatewayBadgeClass(gatewayPhase(gw));
   $("home-gw-sub").textContent = gatewaySub(s);
   $("home-gw-switch-wrap").hidden = !gw.configured;
   $("home-gw-switch").checked = !!gw.enabled;
-  $("home-gw-manage").textContent = gw.configured ? t("gw.manage") : t("gw.importNow");
+  $("home-gw-manage").textContent = !gw.configured ? t("gw.importNow") : gatewayPhase(gw) === "signedOut" ? t("gw.signIn") : t("gw.manage");
 
   loadService();
 }
 
 function gatewayBadgeClass(phase) {
-  return phase === "connected" ? "live" : phase === "failed" ? "down" : phase === "connecting" ? "amber" : phase === "idle" ? "primary" : "";
+  return phase === "connected" ? "live" : phase === "failed" ? "down" : phase === "connecting" || phase === "signedOut" ? "amber" : phase === "idle" ? "primary" : "";
+}
+
+// Nobody being signed in is why the gateway is not up, whatever it last tried.
+function gatewayPhase(gw) {
+  const out = gw.configured && gw.enabled && !gw.signed_in;
+  return out && gw.phase !== "connected" && gw.phase !== "connecting" ? "signedOut" : gw.phase;
 }
 
 function gatewaySub(s) {
   const gw = gatewayOf(s);
-  switch (gw.phase) {
+  switch (gatewayPhase(gw)) {
+    case "signedOut": return (gw.last_error ? gw.last_error + " " : "") + t("gw.subSignedOut");
     case "unconfigured": return t("gw.subUnconfigured");
     case "off": return t("gw.subOff");
     case "idle": return t("gw.subIdle");
@@ -3982,38 +4047,121 @@ $("prules-apply").addEventListener("click", async () => {
 /* --- Enterprise Gateway Pane ------------------------------------------- */
 function renderGateway(s) {
   const gw = gatewayOf(s);
-  $("gw-badge").textContent = t("gw." + gw.phase);
-  $("gw-badge").className = "badge " + gatewayBadgeClass(gw.phase);
+  $("gw-badge").textContent = t("gw." + gatewayPhase(gw));
+  $("gw-badge").className = "badge " + gatewayBadgeClass(gatewayPhase(gw));
   $("gw-sub").textContent = gatewaySub(s);
   $("gw-switch").checked = !!gw.enabled;
   $("gw-switch").closest("label").hidden = !gw.configured;
 
   const facts = $("gw-facts");
   facts.textContent = "";
-  const fact = (label, val) => {
+  const fact = (label, val, into = facts) => {
     if (!val && val !== 0) return;
     const span = el("span", null, label + ": ");
     span.appendChild(el("b", null, String(val)));
-    facts.appendChild(span);
+    into.appendChild(span);
   };
   if (gw.configured) {
     fact(t("gw.server"), s.session.server_name ? s.session.server + " (" + s.session.server_name + ")" : s.session.server);
     const wanted = s.tunnels.filter((x) => x.wanted);
     if (gw.phase === "connected") fact(t("gw.tunnelsUp"), wanted.filter((x) => x.up).length + " / " + s.tunnels.length);
-    fact(t("gw.user"), s.client.username);
   }
   facts.hidden = !facts.children.length;
   $("gw-settings-card").hidden = !gw.configured;
   // Importing is the first thing to do without a bundle, and tucked away
   // once there is one.
   if (!gw.configured) $("gw-import").open = true;
-  $("setup-creds").hidden = !!gw.configured;
+
+  // Where to sign in while nobody is, and otherwise who is and where.
+  const account = $("gw-account-facts");
+  account.textContent = "";
+  if (gw.signed_in) {
+    fact(t("gw.address"), gw.api_url, account);
+    fact(t("gw.user"), gw.username || t("gw.signedIn"), account);
+  } else {
+    passOpen = false;
+  }
+  if (gw.api_url !== shownAddress) {
+    shownAddress = gw.api_url;
+    $("gw-address").value = gw.api_url || "";
+  }
+  renderAccount();
+}
+
+let passOpen = false;   // the change password form is showing
+let shownAddress = "";  // the address last put in the field, so typing is not overwritten
+
+function renderAccount() {
+  const signedIn = !!gatewayOf(state).signed_in;
+  $("gw-login").hidden = signedIn;
+  $("gw-signin").hidden = signedIn;
+  $("gw-signed").hidden = !signedIn;
+  $("gw-pass-form").hidden = !passOpen;
+  $("gw-pass-save").hidden = !passOpen;
+  $("gw-pass-cancel").hidden = !passOpen;
+  $("gw-pass-open").hidden = !signedIn || passOpen;
+  $("gw-signout").hidden = !signedIn || passOpen;
+}
+
+// accountAction does one thing to who is signed in, and says how it went.
+async function accountAction(button, method, path, body, done) {
+  const note = $("gw-account-note");
+  note.className = "note";
+  note.textContent = "…";
+  button.disabled = true;
+  try {
+    const res = await api(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    for (const id of ["gw-password", "gw-pass-cur", "gw-pass-new", "gw-pass-new2"]) $(id).value = "";
+    passOpen = false;
+    note.className = "note good";
+    note.textContent = done;
+    render(await res.json());
+  } catch (e) {
+    note.className = "note bad";
+    note.textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$("gw-signin").addEventListener("click", () => accountAction($("gw-signin"), "POST", "/api/gateway/login", {
+  address: $("gw-address").value.trim(),
+  username: $("gw-username").value.trim(),
+  password: $("gw-password").value,
+}, t("gw.signedIn")));
+$("gw-signout").addEventListener("click", () => accountAction($("gw-signout"), "POST", "/api/gateway/logout", {}, t("gw.signedOutDone")));
+$("gw-pass-open").addEventListener("click", () => {
+  passOpen = true;
+  $("gw-account-note").textContent = "";
+  renderAccount();
+  $("gw-pass-cur").focus();
+});
+$("gw-pass-cancel").addEventListener("click", () => {
+  passOpen = false;
+  $("gw-account-note").textContent = "";
+  for (const id of ["gw-pass-cur", "gw-pass-new", "gw-pass-new2"]) $(id).value = "";
+  renderAccount();
+});
+$("gw-pass-save").addEventListener("click", () => {
+  const cur = $("gw-pass-cur").value, next = $("gw-pass-new").value;
+  const bad = !cur || !next ? t("gw.passEmpty") : next !== $("gw-pass-new2").value ? t("gw.passMismatch") : "";
+  if (bad) {
+    $("gw-account-note").className = "note bad";
+    $("gw-account-note").textContent = bad;
+    return;
+  }
+  accountAction($("gw-pass-save"), "PUT", "/api/gateway/password", { current_password: cur, new_password: next }, t("gw.passChanged"));
+});
+for (const [id, button] of [["gw-address", "gw-signin"], ["gw-username", "gw-signin"], ["gw-password", "gw-signin"], ["gw-pass-new2", "gw-pass-save"]]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) $(button).click(); });
 }
 
 function fillGatewaySettings() {
   const c = state.client || {};
-  $("set-username").value = c.username || "";
-  $("set-password").value = c.password || "";
   $("set-onfail").value = c.on_failure || "direct";
   $("set-autoroutes").checked = !!c.auto_routes;
   $("set-autodomains").checked = !!c.auto_domains;
@@ -4032,8 +4180,6 @@ $("gw-settings-save").addEventListener("click", async () => {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        username: $("set-username").value.trim(),
-        password: $("set-password").value.trim(),
         on_failure: $("set-onfail").value,
         auto_routes: $("set-autoroutes").checked,
         auto_domains: $("set-autodomains").checked,
@@ -4666,12 +4812,13 @@ $("settings-save").addEventListener("click", async () => {
 $("bundle-pick").addEventListener("click", () => $("bundle-file").click());
 $("bundle-file").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
-  if (file) $("bundle-text").value = await file.text();
+  ev.target.value = "";
+  if (file) importBundle((await file.text()).trim());
 });
+$("bundle-save").addEventListener("click", () => importBundle($("bundle-text").value.trim()));
 
-$("bundle-save").addEventListener("click", async () => {
+async function importBundle(raw) {
   const note = $("setup-note");
-  const raw = $("bundle-text").value.trim();
   if (!raw) {
     note.className = "note bad";
     note.textContent = t("setup.empty");
@@ -4686,31 +4833,17 @@ $("bundle-save").addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       body: raw,
     });
-    const st = await res.json();
-    const u = $("bundle-user").value.trim();
-    const p = $("bundle-pass").value.trim();
-    if (u || p) {
-      await api("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: u, password: p }),
-      });
-    }
     note.className = "note good";
     note.textContent = t("setup.done");
     $("bundle-text").value = "";
-    $("bundle-user").value = "";
-    $("bundle-pass").value = "";
-    $("gw-import").open = false;
-    render((u || p) ? await (await api("/api/state")).json() : st);
-    showPane("gateway");
+    render(await res.json());
   } catch (e) {
     note.className = "note bad";
     note.textContent = e.message;
   } finally {
     $("bundle-save").disabled = false;
   }
-});
+}
 
 /* --- Challenges & Auth Prompts ----------------------------------------- */
 const KINDS = ["sms", "totp", "captcha", "url", "password", "vnc"];

@@ -9,6 +9,8 @@ import (
 	"image"
 	"image/png"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +24,7 @@ import (
 
 // startAttached shows the console of a service that answers, the fake one,
 // over the state given.
-func startAttached(t *testing.T, lang string, st vgui.State) (*testConsole, *fakeService) {
+func startAttached(t *testing.T, lang string, st vgui.State, bundleDirs ...string) (*testConsole, *fakeService) {
 	t.Helper()
 	f, a := testAPI(t, st)
 	cs := connState{Service: serviceInfo{Inspected: true, Supported: true, Installed: true, Running: true},
@@ -34,6 +36,7 @@ func startAttached(t *testing.T, lang string, st vgui.State) (*testConsole, *fak
 			cx.Post(func() { tc.state.Set(&next) })
 		})
 		tc.conn.state = cs
+		tc.conn.bundleDirs = bundleDirs
 		tc.conn.api = a
 		tc.conn.act = func(x action) error {
 			tc.mu.Lock()
@@ -194,4 +197,77 @@ func TestRuleDrafts(t *testing.T) {
 	if len(back.Port) != 2 || back.Port[1] != 8443 || len(back.Domain) != 0 || back.Outbound != client.TargetDirect {
 		t.Errorf("rule = %+v", back)
 	}
+}
+
+func TestSigningInAndOutOfTheGateway(t *testing.T) {
+	st := someState()
+	st.Session.Gateway = client.GatewayStatus{Configured: true, Enabled: true, Phase: client.GatewayFailed, APIURL: "http://gw:8642"}
+	tc, f := startAttached(t, "en", st)
+	tc.app.WaitFor("text:Signed out >> nth=0", time.Second)
+	tc.app.Press("id:home-gw-manage")
+	tc.app.WaitFor("id:gateway-username", time.Second)
+	tc.app.Type("id:gateway-username", "bob")
+	tc.app.Type("id:gateway-password", "secret")
+	tc.app.Press("id:gateway-signin")
+	if body := f.sent(t, tc.app, "POST /api/gateway/login"); strings.TrimSpace(body) != `{"address":"http://gw:8642","password":"secret","username":"bob"}` {
+		t.Errorf("signed in with %s", body)
+	}
+
+	st.Session.Gateway.SignedIn, st.Session.Gateway.Username, st.Session.Gateway.Phase = true, "bob", client.GatewayConnected
+	next := *stateOf(tc)
+	next.State = st
+	tc.conn.update(func(s *connState) { *s = next })
+	tc.app.WaitFor("id:gateway-pass-open", time.Second)
+	tc.app.Press("id:gateway-pass-open")
+	tc.app.WaitFor("id:gateway-pass-current", time.Second)
+	tc.app.Type("id:gateway-pass-current", "secret")
+	tc.app.Type("id:gateway-pass-new", "better")
+	tc.app.Type("id:gateway-pass-again", "bettre")
+	tc.app.Press("id:gateway-pass-save")
+	tc.app.WaitFor("text:The new passwords do not match.", time.Second)
+	f.mu.Lock()
+	if _, sent := f.bodies["PUT /api/gateway/password"]; sent {
+		t.Error("a mistyped password was sent")
+	}
+	f.mu.Unlock()
+	tc.app.Press("id:gateway-pass-cancel")
+	tc.app.WaitFor("id:gateway-signout", time.Second)
+	tc.app.Press("id:gateway-signout")
+	f.sent(t, tc.app, "POST /api/gateway/logout")
+}
+
+func TestAClientJSONBesideTheApplicationIsImported(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "client.json")
+	if err := os.WriteFile(path, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tc, f := startAttached(t, "en", someState(), t.TempDir(), dir)
+	if body := f.sent(t, tc.app, "POST /api/bundle"); body != `{"version":1}` {
+		t.Errorf("imported %q", body)
+	}
+	tc.app.WaitFor("text:Imported "+path, time.Second)
+
+	// A gateway that is set up is not replaced by one lying about; it is
+	// offered.
+	st := someState()
+	st.Session.Gateway = client.GatewayStatus{Configured: true, Enabled: true, SignedIn: true, Phase: client.GatewayConnected}
+	tc, f = startAttached(t, "en", st, dir)
+	tc.app.Press("id:nav-gateway")
+	tc.app.WaitFor("id:bundle-toggle", time.Second)
+	tc.app.Press("id:bundle-toggle")
+	tc.app.WaitFor("id:bundle-beside", time.Second)
+	f.mu.Lock()
+	_, early := f.bodies["POST /api/bundle"]
+	f.mu.Unlock()
+	if early {
+		t.Fatal("it replaced a gateway in use without being asked")
+	}
+	tc.app.Press("id:bundle-beside")
+	f.sent(t, tc.app, "POST /api/bundle")
+}
+
+func stateOf(tc *testConsole) *connState {
+	st, _ := tc.conn.current()
+	return &st
 }

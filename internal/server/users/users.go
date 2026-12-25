@@ -50,12 +50,50 @@ type UserSummary struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-// Session represents an active authenticated user session.
-type Session struct {
-	Username  string    `json:"username"`
-	Token     string    `json:"token"`
-	IsAdmin   bool      `json:"is_admin"`
-	CreatedAt time.Time `json:"created_at"`
+// session is a signed-in user.
+type session struct {
+	username  string
+	createdAt time.Time
+	// remembered sessions are kept in the SessionStore and outlive a restart;
+	// usedAt is when one was last presented, to within sessionTouch.
+	remembered bool
+	usedAt     time.Time
+}
+
+// SavedSession is a remembered session as it is kept between runs. Hash is the
+// token's SHA-256: the token itself is only ever with whoever signed in.
+type SavedSession struct {
+	Hash     string
+	Username string
+	// Stamp is the CredentialStamp the session was opened under. One that no
+	// longer matches belongs to an older password, or to an account since
+	// deleted and made again under the same name.
+	Stamp     string
+	CreatedAt time.Time
+	UsedAt    time.Time
+}
+
+// SessionStore keeps remembered sessions. A Persister that is one as well has
+// its sessions survive a restart; with one that is not, every session ends
+// with the process, as they all did once.
+type SessionStore interface {
+	LoadSessions() ([]SavedSession, error)
+	PutSession(SavedSession) error
+	DeleteSession(hash string) error
+	DeleteUserSessions(username string) error
+}
+
+const (
+	// sessionIdle is how long a remembered session lasts unused.
+	sessionIdle = 90 * 24 * time.Hour
+	// sessionTouch is how often using one is written down.
+	sessionTouch = time.Hour
+)
+
+// tokenHash is what a token is known by here, in memory and on disk.
+func tokenHash(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
 }
 
 // Persister is where the user list is kept between runs.
@@ -68,10 +106,13 @@ type Persister interface {
 
 // Manager manages dynamic users, password verification, and active sessions.
 type Manager struct {
-	persist         Persister
-	mu              sync.RWMutex
-	users           map[string]User
-	sessions        map[string]Session
+	persist Persister
+	// saved keeps remembered sessions, nil when nothing here can.
+	saved SessionStore
+	mu    sync.RWMutex
+	users map[string]User
+	// sessions are the signed-in users, by tokenHash.
+	sessions        map[string]session
 	cancels         map[string][]contextCancel
 	onRevokeUser    func(username string)
 	onRevokeSession func(token string)
@@ -109,7 +150,7 @@ func NewManagerWith(p Persister, log *slog.Logger) (*Manager, error) {
 	m := &Manager{
 		persist:  p,
 		users:    make(map[string]User),
-		sessions: make(map[string]Session),
+		sessions: make(map[string]session),
 		cancels:  make(map[string][]contextCancel),
 		log:      log,
 	}
@@ -117,7 +158,32 @@ func NewManagerWith(p Persister, log *slog.Logger) (*Manager, error) {
 		u.IsAdmin = u.IsAdmin || u.IsSuperAdmin
 		m.users[u.Username] = u
 	}
+	if ss, ok := p.(SessionStore); ok {
+		m.saved = ss
+		if err := m.loadSessions(); err != nil {
+			return nil, fmt.Errorf("users: load sessions: %w", err)
+		}
+	}
 	return m, nil
+}
+
+// loadSessions brings back the remembered sessions that are still good and
+// forgets the rest.
+func (m *Manager) loadSessions() error {
+	list, err := m.saved.LoadSessions()
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		if stamp := m.credentialStampLocked(x.Username); stamp == "" || stamp != x.Stamp || time.Since(x.UsedAt) > sessionIdle {
+			if err := m.saved.DeleteSession(x.Hash); err != nil {
+				m.log.Warn("could not remove an expired session", "username", x.Username, "error", err)
+			}
+			continue
+		}
+		m.sessions[x.Hash] = session{username: x.Username, createdAt: x.CreatedAt, remembered: true, usedAt: x.UsedAt}
+	}
+	return nil
 }
 
 // FromConfig turns the users named in a configuration file into users.
@@ -270,7 +336,6 @@ func (m *Manager) SetRole(username string, admin, super *bool) error {
 		user.IsSuperAdmin = *super
 		user.IsAdmin = user.IsAdmin || *super
 	}
-	isAdmin := user.IsAdmin
 	user.UpdatedAt = time.Now().UTC()
 	m.users[username] = user
 
@@ -278,17 +343,10 @@ func (m *Manager) SetRole(username string, admin, super *bool) error {
 		m.users[username] = old
 		return err
 	}
-	for tok, sess := range m.sessions {
-		if sess.Username == username {
-			sess.IsAdmin = isAdmin
-			m.sessions[tok] = sess
-		}
-	}
-
 	// No longer an administrator, the user may be left with fewer tunnels
 	// than they are connected to.
 	m.accessChangedLocked(username)
-	m.log.Info("updated admin status for user", "username", username, "is_admin", isAdmin)
+	m.log.Info("updated admin status for user", "username", username, "is_admin", user.IsAdmin)
 	return nil
 }
 
@@ -483,35 +541,54 @@ func (m *Manager) Count() int {
 	return len(m.users)
 }
 
-// Authenticate verifies user credentials and generates a new session token, returning (token, isAdmin, error).
+// Authenticate verifies user credentials and generates a new session token,
+// returning (token, isAdmin, error). The session ends with the process.
 func (m *Manager) Authenticate(username, password string) (string, bool, error) {
+	token, isAdmin, _, err := m.SignIn(username, password, false)
+	return token, isAdmin, err
+}
+
+// SignIn is Authenticate, for a client that keeps the token rather than the
+// password when remember is set: that session is still good after a restart,
+// until it is signed out of, the password changes, or it goes unused for
+// sessionIdle. remembered is whether that holds: a client that was told so has
+// no more need of the password.
+func (m *Manager) SignIn(username, password string, remember bool) (token string, isAdmin, remembered bool, err error) {
 	username = strings.TrimSpace(username)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	user, exists := m.users[username]
 	if !exists {
-		return "", false, errors.New("invalid username or password")
+		return "", false, false, errors.New("invalid username or password")
 	}
 
 	if !verifyPassword(user.PasswordHash, password) {
-		return "", false, errors.New("invalid username or password")
+		return "", false, false, errors.New("invalid username or password")
 	}
 
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
-		return "", false, fmt.Errorf("generate session token: %w", err)
+		return "", false, false, fmt.Errorf("generate session token: %w", err)
 	}
-	token := "sess_" + hex.EncodeToString(raw)
+	token = "sess_" + hex.EncodeToString(raw)
 
-	m.sessions[token] = Session{
-		Username:  username,
-		Token:     token,
-		IsAdmin:   user.IsAdmin,
-		CreatedAt: time.Now().UTC(),
+	now := time.Now().UTC()
+	sess := session{username: username, createdAt: now, usedAt: now}
+	if remember && m.saved != nil {
+		hash := tokenHash(token)
+		// One that could not be saved is still a session; it only will not
+		// outlive the process.
+		if err := m.saved.PutSession(SavedSession{Hash: hash, Username: username,
+			Stamp: m.credentialStampLocked(username), CreatedAt: now, UsedAt: now}); err != nil {
+			m.log.Error("could not save a session; it ends with this server", "username", username, "error", err)
+		} else {
+			sess.remembered = true
+		}
 	}
+	m.sessions[tokenHash(token)] = sess
 
-	return token, user.IsAdmin, nil
+	return token, user.IsAdmin, sess.remembered, nil
 }
 
 // Validate checks if a session token is valid and belongs to an active user, returning (username, isAdmin, valid).
@@ -519,18 +596,41 @@ func (m *Manager) Validate(token string) (string, bool, bool) {
 	if token == "" {
 		return "", false, false
 	}
+	hash := tokenHash(token)
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	sess, exists := m.sessions[hash]
+	user, userExists := m.users[sess.username]
+	m.mu.RUnlock()
+	if !exists || !userExists {
+		return "", false, false
+	}
+	if sess.remembered {
+		idle := time.Since(sess.usedAt)
+		if idle > sessionIdle {
+			m.RevokeSession(token)
+			return "", false, false
+		}
+		if idle > sessionTouch {
+			m.touch(hash)
+		}
+	}
+	return sess.username, user.IsAdmin, true
+}
 
-	sess, exists := m.sessions[token]
-	if !exists {
-		return "", false, false
+// touch writes down that a remembered session is in use.
+func (m *Manager) touch(hash string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sess, ok := m.sessions[hash]
+	if !ok || time.Since(sess.usedAt) <= sessionTouch {
+		return
 	}
-	user, userExists := m.users[sess.Username]
-	if !userExists {
-		return "", false, false
+	sess.usedAt = time.Now().UTC()
+	m.sessions[hash] = sess
+	if err := m.saved.PutSession(SavedSession{Hash: hash, Username: sess.username,
+		Stamp: m.credentialStampLocked(sess.username), CreatedAt: sess.createdAt, UsedAt: sess.usedAt}); err != nil {
+		m.log.Warn("could not record that a session is in use", "username", sess.username, "error", err)
 	}
-	return sess.Username, user.IsAdmin, true
 }
 
 // IsAdmin checks if a username belongs to an active administrator user.
@@ -575,30 +675,36 @@ func (m *Manager) SetRevokeHooks(onRevokeUser func(username string), onRevokeSes
 
 // RevokeSession explicitly revokes a single session token (e.g. upon user logout).
 func (m *Manager) RevokeSession(token string) {
+	hash := tokenHash(token)
 	m.mu.Lock()
-	sess, exists := m.sessions[token]
+	sess, exists := m.sessions[hash]
 	if !exists {
 		m.mu.Unlock()
 		return
 	}
-	delete(m.sessions, token)
+	delete(m.sessions, hash)
+	if sess.remembered {
+		if err := m.saved.DeleteSession(hash); err != nil {
+			m.log.Error("could not remove a revoked session from the database", "username", sess.username, "error", err)
+		}
+	}
 
 	// Check if user still has other active sessions
 	hasOther := false
 	for _, s := range m.sessions {
-		if s.Username == sess.Username {
+		if s.username == sess.username {
 			hasOther = true
 			break
 		}
 	}
 	if !hasOther {
-		if list, ok := m.cancels[sess.Username]; ok {
+		if list, ok := m.cancels[sess.username]; ok {
 			for _, c := range list {
 				if c.cancel != nil {
 					go c.cancel()
 				}
 			}
-			delete(m.cancels, sess.Username)
+			delete(m.cancels, sess.username)
 		}
 	}
 	onRevoke := m.onRevokeSession
@@ -607,18 +713,23 @@ func (m *Manager) RevokeSession(token string) {
 	if onRevoke != nil {
 		onRevoke(token)
 	}
-	m.log.Info("revoked user session", "username", sess.Username, "token", token)
+	m.log.Info("revoked user session", "username", sess.username)
 }
 
 // revokeUserLocked cancels all active sessions and triggers cancels for a user.
 func (m *Manager) revokeUserLocked(username string) {
-	// 1. Remove all session tokens for this user
-	for tok, sess := range m.sessions {
-		if sess.Username == username {
-			delete(m.sessions, tok)
-			if m.onRevokeSession != nil {
-				go m.onRevokeSession(tok)
-			}
+	// 1. Remove all sessions of this user. What the listener holds for them
+	// goes by the user, below.
+	for hash, sess := range m.sessions {
+		if sess.username == username {
+			delete(m.sessions, hash)
+		}
+	}
+	if m.saved != nil {
+		if err := m.saved.DeleteUserSessions(username); err != nil {
+			// Not left to stand: the stamp they were opened under is no
+			// longer this user's, so the next start drops them.
+			m.log.Error("could not remove a user's sessions from the database", "username", username, "error", err)
 		}
 	}
 
@@ -661,6 +772,10 @@ func verifyPassword(hash, password string) bool {
 func (m *Manager) CredentialStamp(username string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	return m.credentialStampLocked(username)
+}
+
+func (m *Manager) credentialStampLocked(username string) string {
 	u, ok := m.users[username]
 	if !ok {
 		return ""

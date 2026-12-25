@@ -135,6 +135,7 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 	}
 	// What went wrong on one pane is not news on the next.
 	cx.Effect(func() { k.pane.Get(); k.alert.Set(note{}) })
+	importBeside(cx, k)
 
 	paneOf := func(id string, build func(cx *core.Scope, k *ctl) []core.Node) core.Node {
 		return core.Show{
@@ -143,7 +144,8 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 				return ui.ScrollView{Children: []core.Node{core.View{
 					Style: core.Style{Padding: core.Edges{Top: 24, Bottom: 60, Left: 30, Right: 30}, Gap: 18},
 					Children: append([]core.Node{
-						banner(cx, "danger", func() bool { return k.alert.Get().Text != "" }, func() string { return k.alert.Get().Text }),
+						banner(cx, "danger", func() bool { n := k.alert.Get(); return n.Text != "" && n.Kind != "good" }, func() string { return k.alert.Get().Text }),
+						banner(cx, "info", func() bool { n := k.alert.Get(); return n.Text != "" && n.Kind == "good" }, func() string { return k.alert.Get().Text }),
 					}, build(cx, k)...),
 				}}}
 			},

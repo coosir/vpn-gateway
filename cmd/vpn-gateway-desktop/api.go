@@ -102,12 +102,18 @@ func (a *api) do(ctx context.Context, method, path string, in, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// errOldService is a service from before it could do what was asked.
+var errOldService = errors.New("the background service is too old for this")
+
 // answerError turns a refusal into the sentence the service wrote for it.
 func answerError(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	var e contract.APIError
 	if json.Unmarshal(raw, &e) == nil && e.Message != "" {
 		return errors.New(e.Message)
+	}
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
+		return errOldService
 	}
 	if text := strings.TrimSpace(string(raw)); text != "" {
 		return fmt.Errorf("%s: %s", resp.Status, text)
@@ -288,6 +294,30 @@ func (a *api) SetGateway(ctx context.Context, on bool) error {
 	return a.do(ctx, http.MethodPost, "/api/gateway", map[string]bool{"enabled": on}, nil)
 }
 
+// SignIn signs in to the gateway at address, the one configured when it is
+// empty. The service keeps the session it is given, not the password.
+func (a *api) SignIn(ctx context.Context, address, username, password string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	return a.do(ctx, http.MethodPost, "/api/gateway/login",
+		map[string]string{"address": address, "username": username, "password": password}, nil)
+}
+
+func (a *api) SignOut(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	return a.do(ctx, http.MethodPost, "/api/gateway/logout", nil, nil)
+}
+
+// ChangePassword changes the signed-in user's password on the gateway's
+// server.
+func (a *api) ChangePassword(ctx context.Context, current, next string) error {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	return a.do(ctx, http.MethodPut, "/api/gateway/password",
+		map[string]string{"current_password": current, "new_password": next}, nil)
+}
+
 // ImportBundle hands the service the client bundle the server issued.
 func (a *api) ImportBundle(ctx context.Context, raw []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -319,8 +349,6 @@ type settingsPatch struct {
 	OnFailure   *string             `json:"on_failure,omitempty"`
 	AutoRoutes  *bool               `json:"auto_routes,omitempty"`
 	AutoDomains *bool               `json:"auto_domains,omitempty"`
-	Username    *string             `json:"username,omitempty"`
-	Password    *string             `json:"password,omitempty"`
 }
 
 type tunPatch struct {

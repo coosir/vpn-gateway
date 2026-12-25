@@ -20,7 +20,9 @@ bundle: /etc/vpn-gateway/client.json
 # on is one step.
 # gateway_disabled: true
 
-# User credentials if authentication is configured on the server.
+# Who to sign in as, for a machine with no interface to sign in on. The first
+# connection trades this for a token, kept in gateway-session.json beside this
+# file, and removes it from here.
 auth:
   username: alice
   password: alicepassword

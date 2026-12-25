@@ -201,6 +201,13 @@ vgctl -config /etc/vpn-gateway/config.yaml user delete alice
 Initial users can also be placed in `config.yaml` or generated via `vgctl hash-password`.
 When a user is deleted or their password is changed on the server, any active client connection for that user is automatically terminated and disconnected in real time.
 
+Users can change their own password from the client, on its gateway page. Every
+other device signed in to the account is signed out.
+
+A client keeps the token it is issued on signing in, not the password. The
+server stores only a hash of it, in `vpn-gateway.db`, and forgets it on logging
+out, on a password change, and after 90 days unused.
+
 ### Alerts when a tunnel goes offline
 
 To hear about it when a tunnel drops and is not coming back on its own, point
@@ -372,6 +379,13 @@ sudo vgctl -config /etc/vpn-gateway/config.yaml client-config > client.json
 sudo vgctl -config /etc/vpn-gateway/config.yaml fingerprint
 ```
 
+The desktop application can do without the file: enter the address of the
+control API (`api_listen`, port 8642 unless changed) with a username and
+password, and it asks the server for the rest. That needs an `api_listen` the
+client can reach, and it takes the certificate from whatever answers at that
+address over plain HTTP. Across a network you do not trust, copy `client.json`
+instead, or put the API behind HTTPS and enter an `https://` address.
+
 `client.json` contains one password per tunnel and the certificate to trust.
 Treat it like a key: copy it over `scp`, not a chat window. Compare the
 fingerprint against what the client reports the first time, so you would
@@ -402,6 +416,12 @@ auto_domains: true
 rules: []
 ```
 
+Sign in on the interface's gateway page. For a machine without one, add
+`auth: {username: ..., password: ...}`: the first connection trades it for a
+token, kept in `gateway-session.json` beside the configuration, and removes it
+from the file. With a server from before build 0098 it stays, because that
+server forgets its sessions when it restarts.
+
 `dns.default: local` uses the system resolver, which always works. A public
 resolver over HTTPS keeps names outside every tunnel off the local network,
 which is worth having — but several are unreachable from some countries, and
@@ -426,7 +446,10 @@ make app          # and a macOS .app bundle around it
 
 Then open it and follow the setup screen: it asks for the bundle from step 5
 and connects when told to. It takes no arguments and needs no configuration
-file prepared for it — it writes its own, in your user directory.
+file prepared for it — it writes its own, in your user directory. A
+`client.json` in the same folder as the application (on macOS, beside the
+`.app`) is imported by itself when no gateway is set up yet, which leaves only
+logging in.
 
 It builds anywhere with Go 1.27.5 or later and cross-compiles. On Linux it
 needs GTK 4 and WebKitGTK to run (`libgtk-4-1` and `libwebkitgtk-6.0-4` on

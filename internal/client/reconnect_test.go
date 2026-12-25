@@ -17,7 +17,7 @@ import (
 // are about is when the attempt is made, not what it produces.
 func (s *Session) connectFor(t *testing.T, attempt func(context.Context) error) {
 	t.Helper()
-	s.newEngine = func(ctx context.Context, _ *Config, _ *clientcfg.Bundle, _ *slog.Logger) (*Client, error) {
+	s.newEngine = func(ctx context.Context, _ *Config, _ *clientcfg.Bundle, _ string, _ *slog.Logger) (*Client, error) {
 		return nil, attempt(ctx)
 	}
 }
@@ -26,7 +26,7 @@ func (s *Session) connectFor(t *testing.T, attempt func(context.Context) error) 
 // gateway does: attempt decides how signing in to the gateway goes.
 func (s *Session) engineWithoutGateway(t *testing.T, attempt func(context.Context) error) {
 	t.Helper()
-	s.newEngine = func(ctx context.Context, _ *Config, bundle *clientcfg.Bundle, log *slog.Logger) (*Client, error) {
+	s.newEngine = func(ctx context.Context, _ *Config, bundle *clientcfg.Bundle, _ string, log *slog.Logger) (*Client, error) {
 		if bundle != nil {
 			if err := attempt(ctx); err != nil {
 				return nil, &GatewayError{err}
@@ -34,7 +34,7 @@ func (s *Session) engineWithoutGateway(t *testing.T, attempt func(context.Contex
 		}
 		return &Client{log: log, selected: map[string]string{}}, nil
 	}
-	s.attach = func(ctx context.Context, _ *Client, _ *clientcfg.Bundle) error {
+	s.attach = func(ctx context.Context, _ *Client, _ *clientcfg.Bundle, _ string) error {
 		if err := attempt(ctx); err != nil {
 			return &GatewayError{err}
 		}
@@ -191,7 +191,7 @@ func TestSwitchingTheGatewayOnConnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	var withGateway atomic.Bool
-	s.newEngine = func(_ context.Context, _ *Config, bundle *clientcfg.Bundle, log *slog.Logger) (*Client, error) {
+	s.newEngine = func(_ context.Context, _ *Config, bundle *clientcfg.Bundle, _ string, log *slog.Logger) (*Client, error) {
 		withGateway.Store(bundle != nil)
 		return &Client{log: log, selected: map[string]string{}}, nil
 	}

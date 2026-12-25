@@ -62,6 +62,12 @@ type Controller interface {
 	Remember(cfg *client.Config) error
 	// SetGatewayEnabled is the enterprise gateway's own switch.
 	SetGatewayEnabled(ctx context.Context, on bool) error
+	// SignIn signs in to the gateway at address, the one configured when it
+	// is empty, and SignOut ends that session.
+	SignIn(ctx context.Context, address, username, password string) error
+	SignOut(ctx context.Context) error
+	// ChangePassword changes the signed-in user's password on the server.
+	ChangePassword(ctx context.Context, current, next string) error
 	// UpdateSubscription fetches one subscription again and applies it.
 	UpdateSubscription(ctx context.Context, id string) error
 }
@@ -128,6 +134,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/proxy-rules", s.auth(s.getProxyRules))
 	mux.HandleFunc("PUT /api/proxy-rules", s.auth(s.putProxyRules))
 	mux.HandleFunc("POST /api/gateway", s.auth(s.postGateway))
+	mux.HandleFunc("POST /api/gateway/login", s.auth(s.postGatewayLogin))
+	mux.HandleFunc("POST /api/gateway/logout", s.auth(s.postGatewayLogout))
+	mux.HandleFunc("PUT /api/gateway/password", s.auth(s.putGatewayPassword))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.putSettings))
 	mux.HandleFunc("GET /api/service", s.auth(s.getService))
 	mux.HandleFunc("GET /api/interfaces", s.auth(s.getInterfaces))
@@ -268,8 +277,6 @@ type ClientView struct {
 	AutoDomains          bool   `json:"auto_domains"`
 	DNSDefault           string `json:"dns_default"`
 	DNSRemote            string `json:"dns_remote"`
-	Username             string `json:"username,omitempty"`
-	Password             string `json:"password,omitempty"`
 }
 
 func (s *Server) state() State {
@@ -351,8 +358,6 @@ func (s *Server) state() State {
 			AutoDomains:          cfg.AutoDomains,
 			DNSDefault:           cfg.DNS.Default,
 			DNSRemote:            cfg.DNS.Remote,
-			Username:             cfg.Auth.Username,
-			Password:             cfg.Auth.Password,
 		},
 		At: time.Now(),
 	}
@@ -382,8 +387,8 @@ const stateWatchInterval = time.Second
 func (s *Server) fingerprint() string {
 	var b strings.Builder
 	st := s.ctl.Status()
-	fmt.Fprintf(&b, "%s|%d|%s|%d|%d|%s|%s|", st.Phase, st.Since.UnixNano(), st.LastError, st.TunnelCount, st.Rev,
-		st.Gateway.Phase, st.Gateway.LastError)
+	fmt.Fprintf(&b, "%s|%d|%s|%d|%d|%s|%s|%t|%s|", st.Phase, st.Since.UnixNano(), st.LastError, st.TunnelCount, st.Rev,
+		st.Gateway.Phase, st.Gateway.LastError, st.Gateway.SignedIn, st.Gateway.Username)
 
 	if c := s.ctl.Client(); c != nil {
 		// The auto group moves on its own, and the page shows where it is.
@@ -706,14 +711,63 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if in.AutoDomains != nil {
 		next.AutoDomains = *in.AutoDomains
 	}
-	if in.Username != nil {
-		next.Auth.Username = *in.Username
-	}
-	if in.Password != nil {
-		next.Auth.Password = *in.Password
-	}
 
 	if err := s.ctl.Apply(r.Context(), next); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// A window from before there was a sign-in sends the username and password
+	// it was given as settings. They are used the way they are now: once.
+	if in.Username != nil && in.Password != nil && *in.Username != "" && *in.Password != "" {
+		if err := s.ctl.SignIn(r.Context(), "", *in.Username, *in.Password); err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, s.state())
+}
+
+// postGatewayLogin signs in to the gateway. The username and password are
+// passed on and not kept.
+func (s *Server) postGatewayLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Address  string `json:"address"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "malformed request: "+err.Error())
+		return
+	}
+	if err := s.ctl.SignIn(r.Context(), in.Address, in.Username, in.Password); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.state())
+}
+
+func (s *Server) postGatewayLogout(w http.ResponseWriter, r *http.Request) {
+	if err := s.ctl.SignOut(r.Context()); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.state())
+}
+
+func (s *Server) putGatewayPassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current string `json:"current_password"`
+		New     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "malformed request: "+err.Error())
+		return
+	}
+	if in.Current == "" || in.New == "" {
+		writeErr(w, http.StatusBadRequest, "enter the current password and a new one")
+		return
+	}
+	if err := s.ctl.ChangePassword(r.Context(), in.Current, in.New); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

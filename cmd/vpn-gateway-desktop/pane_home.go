@@ -372,10 +372,13 @@ func gatewayCard(cx *core.Scope, k *ctl, switching *core.Signal[bool], onHome bo
 	)
 	if onHome {
 		children = append(children, act{TestID: "home-gw-manage", Text: func() string {
-			if gw().Configured {
-				return t("gw.manage")
+			switch {
+			case !gw().Configured:
+				return t("gw.importNow")
+			case phase() == "signedOut":
+				return t("gw.signIn")
 			}
-			return t("gw.importNow")
+			return t("gw.manage")
 		}, OnPress: func() { k.pane.Set(paneGateway) }})
 	}
 	children = append(children, core.Show{When: func() bool { return gw().Configured }, Then: func(cx *core.Scope) core.Node {
@@ -417,7 +420,6 @@ func gatewayCard(cx *core.Scope, k *ctl, switching *core.Signal[bool], onHome bo
 				up, _ := tunnelsUp(st)
 				return strconv.Itoa(up) + " / " + strconv.Itoa(len(st.Tunnels))
 			}),
-			fact("gw.user", func() string { return k.st().Client.Username }),
 		)
 	}}
 	return card(cx, column(12, top, facts))

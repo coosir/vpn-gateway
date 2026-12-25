@@ -149,7 +149,7 @@ func TestSessionReloadsWhatWasSaved(t *testing.T) {
 func TestConnectingWithoutABundleBuildsAPlainEngine(t *testing.T) {
 	s, _ := newSession(t)
 	var gotBundle atomic.Bool
-	s.newEngine = func(_ context.Context, _ *Config, bundle *clientcfg.Bundle, log *slog.Logger) (*Client, error) {
+	s.newEngine = func(_ context.Context, _ *Config, bundle *clientcfg.Bundle, _ string, log *slog.Logger) (*Client, error) {
 		gotBundle.Store(bundle != nil)
 		return &Client{log: log, selected: map[string]string{}}, nil
 	}
@@ -285,9 +285,9 @@ func TestTheGatewayNeedsCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(t.Context(), s.Settings(), bundle, slog.New(slog.DiscardHandler))
+	_, err = New(t.Context(), s.Settings(), bundle, "", slog.New(slog.DiscardHandler))
 	if err == nil {
-		t.Fatal("the gateway should not come up without username and password")
+		t.Fatal("the gateway should not come up with nobody signed in")
 	}
 	var gwErr *GatewayError
 	if !errors.As(err, &gwErr) {

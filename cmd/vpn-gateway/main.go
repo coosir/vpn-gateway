@@ -132,7 +132,7 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 
 	case "auth":
 		if c.API() == nil {
-			return errors.New("the enterprise gateway is not connected; check gateway_disabled, the bundle and the credentials")
+			return errors.New("the enterprise gateway is not connected; check gateway_disabled, the bundle and who is signed in")
 		}
 		fmt.Println("waiting for tunnels that need a verification code; press ctrl-c to stop")
 		err := client.WatchChallenges(ctx, c.API(), &client.TerminalPrompter{In: os.Stdin, Out: os.Stdout})

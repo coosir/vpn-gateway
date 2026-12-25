@@ -31,6 +31,11 @@ type fakeController struct {
 	gatewaySwitches []bool
 	connects        int
 	rev             uint64
+	// signIns are "address|username|password", and signedIn whether somebody
+	// is.
+	signIns  []string
+	signedIn bool
+	signErr  error
 
 	applyErr  error
 	importErr error
@@ -40,7 +45,8 @@ type fakeController struct {
 func (f *fakeController) Status() client.SessionStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return client.SessionStatus{Phase: f.phase, ConfigPath: f.configPath, TunnelCount: 1, Rev: f.rev}
+	return client.SessionStatus{Phase: f.phase, ConfigPath: f.configPath, TunnelCount: 1, Rev: f.rev,
+		Gateway: client.GatewayStatus{SignedIn: f.signedIn}}
 }
 
 func (f *fakeController) Settings() *client.Config {
@@ -120,6 +126,34 @@ func (f *fakeController) SetGatewayEnabled(_ context.Context, on bool) error {
 	f.cfg = next
 	f.gatewaySwitches = append(f.gatewaySwitches, on)
 	f.rev++
+	return nil
+}
+
+func (f *fakeController) SignIn(_ context.Context, address, username, password string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.signErr != nil {
+		return f.signErr
+	}
+	f.signIns = append(f.signIns, address+"|"+username+"|"+password)
+	f.signedIn = true
+	return nil
+}
+
+func (f *fakeController) SignOut(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.signedIn = false
+	return nil
+}
+
+func (f *fakeController) ChangePassword(_ context.Context, current, next string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.signErr != nil {
+		return f.signErr
+	}
+	f.signIns = append(f.signIns, current+">"+next)
 	return nil
 }
 
@@ -852,5 +886,48 @@ func TestSelectingAutoAndDirect(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("choosing a node that does not exist: %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestTheGatewaysAccount(t *testing.T) {
+	_, ctl, path, srv := testServer(t)
+	signedIn := func(resp *http.Response) bool {
+		t.Helper()
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+		var st State
+		if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Session.Gateway.SignedIn
+	}
+	if !signedIn(do(t, srv, http.MethodPost, "/api/gateway/login", "tok", `{"address":"gw","username":"bob","password":" p w "}`)) {
+		t.Error("the state after signing in does not say so")
+	}
+	signedIn(do(t, srv, http.MethodPut, "/api/gateway/password", "tok", `{"current_password":"a","new_password":"b"}`))
+	if signedIn(do(t, srv, http.MethodPost, "/api/gateway/logout", "tok", `{}`)) {
+		t.Error("the state after signing out does not say so")
+	}
+	// A window from before there was a sign-in saves them as settings. An
+	// unfilled form is not a sign-in.
+	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"","password":"","auto_routes":true}`))
+	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"old","password":"way"}`))
+
+	want := []string{"gw|bob| p w ", "a>b", "|old|way"}
+	if got := strings.Join(ctl.signIns, ","); got != strings.Join(want, ",") {
+		t.Errorf("signed in with %q, want %q", ctl.signIns, want)
+	}
+	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "way") {
+		t.Errorf("a password was written to the configuration:\n%s", raw)
+	}
+
+	ctl.signErr = client.ErrBadCredentials
+	if resp := do(t, srv, http.MethodPost, "/api/gateway/login", "tok", `{"username":"bob","password":"x"}`); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a refused sign-in returned %d", resp.StatusCode)
+	}
+	if resp := do(t, srv, http.MethodPost, "/api/gateway/login", "", `{"username":"bob","password":"x"}`); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("signing in without the interface's token returned %d", resp.StatusCode)
 	}
 }

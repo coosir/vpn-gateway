@@ -75,14 +75,21 @@ func (k *ctl) run(busy *core.Signal[bool], n *core.Signal[note], done string, fn
 			}
 			switch {
 			case err != nil && n != nil:
-				n.Set(note{Text: err.Error(), Kind: "bad"})
+				n.Set(note{Text: k.errText(err), Kind: "bad"})
 			case err != nil:
-				k.alert.Set(note{Text: err.Error(), Kind: "bad"})
+				k.alert.Set(note{Text: k.errText(err), Kind: "bad"})
 			case n != nil:
 				n.Set(note{Text: done, Kind: "good"})
 			}
 		})
 	}()
+}
+
+func (k *ctl) errText(err error) string {
+	if errors.Is(err, errOldService) {
+		return k.t("service.tooOld")
+	}
+	return err.Error()
 }
 
 // nodeByTag finds a node from an outbound tag ("node-…").
@@ -151,6 +158,9 @@ func gatewayPhase(g client.GatewayStatus) string {
 		return "unconfigured"
 	case !g.Enabled:
 		return "off"
+	case !g.SignedIn && g.Phase != client.GatewayConnected && g.Phase != client.GatewayConnecting:
+		// Nobody being signed in is why it is not up, whatever it last tried.
+		return "signedOut"
 	case g.Phase == "":
 		return "idle"
 	}
@@ -163,7 +173,7 @@ func gatewayBadge(phase string) string {
 		return tagLive
 	case "failed":
 		return tagDown
-	case "connecting":
+	case "connecting", "signedOut":
 		return tagAmber
 	case "idle":
 		return tagPrimary
@@ -192,6 +202,11 @@ func gatewaySub(t func(string, ...any) string, st vgui.State) string {
 		return t("gw.subUnconfigured")
 	case "off":
 		return t("gw.subOff")
+	case "signedOut":
+		if g.LastError != "" {
+			return g.LastError + " " + t("gw.subSignedOut")
+		}
+		return t("gw.subSignedOut")
 	case "idle":
 		return t("gw.subIdle")
 	case "connecting":

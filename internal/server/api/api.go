@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/certs"
+	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/subscription"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/tunnel"
 	"github.com/vpn-gateway/vpn-gateway/internal/server/users"
@@ -54,6 +56,11 @@ type Server struct {
 	subscriptionConfig server.SubscriptionConfig
 	subscriptionTLS    *certs.Material
 
+	// The listener as clients reach it: where it listens, the address it has
+	// from outside when one is configured, and its certificate.
+	clientListen, clientAddress string
+	clientTLS                   *certs.Material
+
 	vncTickets vncTickets
 }
 
@@ -75,6 +82,10 @@ func (s *Server) SetTrojanAuth(ta TrojanPasswordGenerator) {
 type LoginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// Remember asks for a session that is still good after the server
+	// restarts, for a client that keeps the token instead of the password.
+	// Clients from before it do not send it: they sign in again.
+	Remember bool `json:"remember,omitempty"`
 }
 
 // LoginResponse is the reply for POST /api/v1/auth/login.
@@ -83,7 +94,9 @@ type LoginResponse struct {
 	Username string `json:"username,omitempty"`
 	Token    string `json:"token,omitempty"`
 	IsAdmin  bool   `json:"is_admin,omitempty"`
-	Error    string `json:"error,omitempty"`
+	// Remembered says the session was asked to outlive a restart and will.
+	Remembered bool   `json:"remembered,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // Handler returns the routed, authenticated handler.
@@ -106,7 +119,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", s.auth(s.postLogout))
 	mux.HandleFunc("POST /api/v1/logout", s.auth(s.postLogout))
 
-	mux.HandleFunc("PUT /api/v1/auth/password", s.adminAuth(s.changePassword))
+	mux.HandleFunc("PUT /api/v1/auth/password", s.auth(s.changePassword))
+	mux.HandleFunc("GET /api/v1/auth/me", s.auth(s.getMe))
 
 	// User management endpoints (super administrators only)
 	mux.HandleFunc("GET /api/v1/users", s.superAdminAuth(s.listUsers))
@@ -121,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/users/{username}/subscriptions/{id}", s.superAdminAuth(s.deleteSubscription))
 
 	// Client endpoints (Authenticated user or Admin)
+	mux.HandleFunc("GET /api/v1/client-config", s.auth(s.getClientConfig))
 	mux.HandleFunc("GET /api/v1/tunnels", s.auth(s.listTunnels))
 	mux.HandleFunc("GET /api/v1/events", s.auth(s.streamEvents))
 	mux.HandleFunc("GET /api/v1/tunnels/{name}", s.auth(s.getTunnel))
@@ -173,7 +188,7 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, isAdmin, err := s.usersMgr.Authenticate(req.Username, req.Password)
+	token, isAdmin, remembered, err := s.usersMgr.SignIn(req.Username, req.Password, req.Remember)
 	if err != nil {
 		s.log.Warn("user authentication failed", "username", req.Username, "error", err)
 		writeJSON(w, http.StatusUnauthorized, LoginResponse{
@@ -185,10 +200,11 @@ func (s *Server) postLogin(w http.ResponseWriter, r *http.Request) {
 
 	s.log.Info("user authenticated successfully", "username", req.Username, "is_admin", isAdmin)
 	writeJSON(w, http.StatusOK, LoginResponse{
-		OK:       true,
-		Username: req.Username,
-		Token:    token,
-		IsAdmin:  isAdmin,
+		OK:         true,
+		Username:   req.Username,
+		Token:      token,
+		IsAdmin:    isAdmin,
+		Remembered: remembered,
 	})
 }
 
@@ -203,6 +219,50 @@ func (s *Server) postLogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// getMe says who a token belongs to, for a client that kept only that.
+func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
+	isAdmin, _ := r.Context().Value(isAdminContextKey).(bool)
+	writeJSON(w, http.StatusOK, map[string]any{"username": userOf(r), "is_admin": isAdmin})
+}
+
+// SetClientConfig gives the server what a client needs to reach the listener,
+// so one that knows only this API's address can be set up by signing in.
+func (s *Server) SetClientConfig(listen, publicAddress string, mat *certs.Material) {
+	s.clientListen, s.clientAddress, s.clientTLS = listen, publicAddress, mat
+}
+
+// getClientConfig is what `vgctl client-config` prints, for a client that has
+// signed in. The control API is where the client already found it, so api_url
+// is left for the client to fill in, and so is the listener's host unless the
+// configuration says what it is called from outside.
+func (s *Server) getClientConfig(w http.ResponseWriter, r *http.Request) {
+	if s.clientTLS == nil {
+		writeErr(w, http.StatusServiceUnavailable, "the trojan listener is disabled, so there is nothing for a client to connect to")
+		return
+	}
+	_, port, err := net.SplitHostPort(s.clientListen)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "the trojan listener's address has no port")
+		return
+	}
+	address := ":" + port
+	if host, _, err := net.SplitHostPort(s.clientAddress); err == nil && strings.EqualFold(host, requestHost(r)) {
+		address = s.clientAddress
+	}
+	b := clientcfg.Build(address, "", s.clientTLS, nil)
+	b.RequiresAuth = true
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, b)
+}
+
+// requestHost is the host a request was sent to, without its port.
+func requestHost(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.Host); err == nil {
+		return host
+	}
+	return strings.Trim(r.Host, "[]")
 }
 
 func (s *Server) masterToken(r *http.Request) bool {
@@ -232,6 +292,10 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
+		// Renew asks for a remembered session under the new password: the
+		// change ends every session there was, this one's included, and a
+		// client that keeps no password could not sign in again by itself.
+		Renew bool `json:"renew,omitempty"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Current == "" {
 		writeErr(w, http.StatusBadRequest, "请输入当前密码")
@@ -241,7 +305,17 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	reply := map[string]any{"ok": true}
+	if req.Renew {
+		token, isAdmin, remembered, err := s.usersMgr.SignIn(userOf(r), req.New, true)
+		if err != nil {
+			// The password has changed all the same, so this is not a refusal.
+			s.log.Error("could not sign a user in again after a password change", "username", userOf(r), "error", err)
+		} else {
+			reply["token"], reply["is_admin"], reply["remembered"] = token, isAdmin, remembered
+		}
+	}
+	writeJSON(w, http.StatusOK, reply)
 }
 
 // adminAuth requires the admin API token or an authenticated user with IsAdmin=true.

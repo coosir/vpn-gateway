@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
 	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
 )
 
@@ -50,7 +51,12 @@ type API struct {
 	BaseURL string
 	Token   string
 	IsAdmin bool
-	HTTP    *http.Client
+	// Username is who the token belongs to, once the server has said.
+	Username string
+	// Remembered is set by Login when the server keeps the session across its
+	// own restarts. One from before it could does not say so.
+	Remembered bool
+	HTTP       *http.Client
 }
 
 // NewAPI builds a client for the server at baseURL.
@@ -62,11 +68,13 @@ func NewAPI(baseURL, token string) *API {
 	}
 }
 
-// Login authenticates with username and password against the server.
+// Login authenticates with username and password against the server, asking
+// for a session that can be kept in the password's place.
 func (a *API) Login(ctx context.Context, username, password string) error {
-	body, err := json.Marshal(map[string]string{
+	body, err := json.Marshal(map[string]any{
 		"username": username,
 		"password": password,
+		"remember": true,
 	})
 	if err != nil {
 		return err
@@ -89,10 +97,11 @@ func (a *API) Login(ctx context.Context, username, password string) error {
 		return fmt.Errorf("login failed (status %d): %s", res.StatusCode, strings.TrimSpace(string(b)))
 	}
 	var reply struct {
-		OK      bool   `json:"ok"`
-		Token   string `json:"token"`
-		IsAdmin bool   `json:"is_admin"`
-		Error   string `json:"error"`
+		OK         bool   `json:"ok"`
+		Token      string `json:"token"`
+		IsAdmin    bool   `json:"is_admin"`
+		Remembered bool   `json:"remembered"`
+		Error      string `json:"error"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&reply); err != nil {
 		return fmt.Errorf("the server's login reply could not be read: %w", err)
@@ -105,7 +114,76 @@ func (a *API) Login(ctx context.Context, username, password string) error {
 	}
 	a.Token = reply.Token
 	a.IsAdmin = reply.IsAdmin
+	a.Username = username
+	a.Remembered = reply.Remembered
 	return nil
+}
+
+// Me asks whose token this is. A server from before it could be asked is
+// still asked whether the token is good and an administrator's; it leaves
+// Username empty.
+func (a *API) Me(ctx context.Context) error {
+	var reply struct {
+		Username string `json:"username"`
+		IsAdmin  bool   `json:"is_admin"`
+	}
+	err := a.get(ctx, "/api/v1/auth/me", &reply)
+	if isStatus(err, http.StatusNotFound) {
+		err = a.get(ctx, "/api/v1/admin/info", nil)
+		reply.IsAdmin = err == nil
+		if isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusNotFound) {
+			err = nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	a.IsAdmin = reply.IsAdmin
+	if reply.Username != "" {
+		a.Username = reply.Username
+	}
+	return nil
+}
+
+// ChangePassword changes the password of the token's user. The server ends
+// every session opened with the old one; renewed reports that it issued
+// another, which the API now carries.
+func (a *API) ChangePassword(ctx context.Context, current, next string) (renewed bool, err error) {
+	body, err := json.Marshal(map[string]any{"current_password": current, "new_password": next, "renew": true})
+	if err != nil {
+		return false, err
+	}
+	req, err := a.request(ctx, http.MethodPut, "/api/v1/auth/password", strings.NewReader(string(body)))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var reply struct {
+		Token   string `json:"token"`
+		IsAdmin bool   `json:"is_admin"`
+	}
+	if err := a.do(req, &reply); err != nil {
+		var se *statusError
+		if errors.As(err, &se) && se.code == http.StatusBadRequest && se.msg != "" {
+			// What the server says about a password is for whoever typed it.
+			return false, errors.New(se.msg)
+		}
+		return false, err
+	}
+	if reply.Token == "" {
+		return false, nil
+	}
+	a.Token, a.IsAdmin = reply.Token, reply.IsAdmin
+	return true, nil
+}
+
+// ClientConfig asks the server how its listener is reached.
+func (a *API) ClientConfig(ctx context.Context) (*clientcfg.Bundle, error) {
+	var b clientcfg.Bundle
+	if err := a.get(ctx, "/api/v1/client-config", &b); err != nil {
+		return nil, err
+	}
+	return &b, nil
 }
 
 // Logout revokes the session on the server.
@@ -233,6 +311,24 @@ var ErrUnauthorized = errors.New("the server rejected the authorization: session
 // will not start working however many times it is sent.
 var ErrBadCredentials = errors.New("invalid username or password")
 
+// statusError is an answer outside 2xx.
+type statusError struct {
+	method, path, msg string
+	code              int
+}
+
+func (e *statusError) Error() string {
+	if e.msg != "" {
+		return fmt.Sprintf("%s %s: %s (%d)", e.method, e.path, e.msg, e.code)
+	}
+	return fmt.Sprintf("%s %s: unexpected status %d", e.method, e.path, e.code)
+}
+
+func isStatus(err error, code int) bool {
+	var se *statusError
+	return errors.As(err, &se) && se.code == code
+}
+
 func (a *API) do(req *http.Request, out any) error {
 	resp, err := a.HTTP.Do(req)
 	if err != nil {
@@ -245,10 +341,8 @@ func (a *API) do(req *http.Request, out any) error {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var apiErr contract.APIError
-		if json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&apiErr) == nil && apiErr.Message != "" {
-			return fmt.Errorf("%s %s: %s (%d)", req.Method, req.URL.Path, apiErr.Message, resp.StatusCode)
-		}
-		return fmt.Errorf("%s %s: unexpected status %d", req.Method, req.URL.Path, resp.StatusCode)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&apiErr)
+		return &statusError{method: req.Method, path: req.URL.Path, msg: apiErr.Message, code: resp.StatusCode}
 	}
 	if out == nil {
 		return nil

@@ -87,15 +87,14 @@ type Client struct {
 	ruleSetErrors map[string]string
 }
 
-// ErrNoCredentials means the gateway has no username or password to sign in
-// with. Like a refused password, trying again will not help until somebody
-// fills them in.
-var ErrNoCredentials = errors.New("authentication required: username and password must be configured")
+// ErrNoCredentials means nobody is signed in to the gateway. Like a refused
+// password, trying again will not help until somebody does.
+var ErrNoCredentials = errors.New("authentication required: sign in to the enterprise gateway")
 
 // gatewayHopeless reports whether a gateway failure is one only a person can
 // fix, so retrying would only knock on an account that may lock.
 func gatewayHopeless(err error) bool {
-	return errors.Is(err, ErrBadCredentials) || errors.Is(err, ErrNoCredentials)
+	return errors.Is(err, ErrBadCredentials) || errors.Is(err, ErrNoCredentials) || errors.Is(err, ErrUnauthorized)
 }
 
 // GatewayError is a failure to bring up the enterprise gateway: logging in to
@@ -123,10 +122,10 @@ func LoadBundle(path string) (*clientcfg.Bundle, error) {
 	return &b, nil
 }
 
-// New builds a client. With a bundle it logs in to the gateway's server and
-// learns the current tunnels before generating any configuration; a failure
-// there is a *GatewayError. Without one it touches no network at all.
-func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, log *slog.Logger) (*Client, error) {
+// New builds a client. With a bundle it presents token to the gateway's server
+// and learns the current tunnels before generating any configuration; a
+// failure there is a *GatewayError. Without one it touches no network at all.
+func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token string, log *slog.Logger) (*Client, error) {
 	c := &Client{
 		runCtx:     ctx,
 		cfg:        cfg,
@@ -135,7 +134,7 @@ func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, log *slog.L
 		requestLog: NewRequestLog(cfg.RequestLog),
 	}
 	if bundle != nil {
-		api, tunnels, err := c.login(ctx, cfg, bundle)
+		api, tunnels, err := c.login(ctx, bundle, token)
 		if err != nil {
 			return nil, &GatewayError{err}
 		}
@@ -144,23 +143,18 @@ func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, log *slog.L
 	return c, nil
 }
 
-// login trades the configured credentials for a session on the gateway's
-// server and asks it which tunnels exist.
-func (c *Client) login(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle) (*API, []TunnelState, error) {
-	if cfg.Auth.Username == "" || cfg.Auth.Password == "" {
+// login presents a session token to the gateway's server and asks it which
+// tunnels exist.
+func (c *Client) login(ctx context.Context, bundle *clientcfg.Bundle, token string) (*API, []TunnelState, error) {
+	if token == "" {
 		return nil, nil, ErrNoCredentials
 	}
-	// No token yet: the bundle carries none, and Login trades the user's
-	// credentials for the session token every later call uses.
-	api := NewAPI(bundle.Server.APIURL, "")
-	if err := api.Login(ctx, cfg.Auth.Username, cfg.Auth.Password); err != nil {
+	api := NewAPI(bundle.Server.APIURL, token)
+	if err := api.Me(ctx); err != nil {
 		return nil, nil, err
 	}
 	tunnels, err := fetchTunnels(ctx, api, bundle, c.log)
 	if err != nil {
-		logoutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = api.Logout(logoutCtx)
-		cancel()
 		return nil, nil, err
 	}
 	return api, tunnels, nil
@@ -623,19 +617,19 @@ func (c *Client) Settings() *Config {
 	return c.cfg
 }
 
-// AttachGateway logs in to the gateway's server and adds its tunnels and
+// AttachGateway presents token to the gateway's server and adds its tunnels and
 // rules to the running engine, then keeps them in step with the server.
 //
-// Logging in happens before the engine is touched, so a server that cannot be
+// That happens before the engine is touched, so a server that cannot be
 // reached leaves the engine exactly as it was.
-func (c *Client) AttachGateway(ctx context.Context, bundle *clientcfg.Bundle) error {
+func (c *Client) AttachGateway(ctx context.Context, bundle *clientcfg.Bundle, token string) error {
 	c.mu.RLock()
 	cfg, attached := c.cfg, c.bundle != nil
 	c.mu.RUnlock()
 	if attached {
 		return nil
 	}
-	api, tunnels, err := c.login(ctx, cfg, bundle)
+	api, tunnels, err := c.login(ctx, bundle, token)
 	if err != nil {
 		return &GatewayError{err}
 	}
@@ -653,9 +647,6 @@ func (c *Client) AttachGateway(ctx context.Context, bundle *clientcfg.Bundle) er
 		c.mu.Lock()
 		c.bundle, c.api, c.tunnels = nil, nil, nil
 		c.mu.Unlock()
-		logoutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = api.Logout(logoutCtx)
-		cancel()
 		return err
 	}
 	c.StartWatch()
@@ -663,12 +654,12 @@ func (c *Client) AttachGateway(ctx context.Context, bundle *clientcfg.Bundle) er
 	return nil
 }
 
-// DetachGateway takes the gateway's tunnels and rules out of the engine. With
-// logout it also ends the session on the server; a session the server has
-// already dropped has nothing to end.
-func (c *Client) DetachGateway(logout bool) error {
+// DetachGateway takes the gateway's tunnels and rules out of the engine. The
+// session on the server is left as it is: it is what the gateway comes back
+// with, and ending it is signing out.
+func (c *Client) DetachGateway() error {
 	c.mu.Lock()
-	api, cfg := c.api, c.cfg
+	cfg := c.cfg
 	if c.stopWatch != nil {
 		c.stopWatch()
 		c.stopWatch = nil
@@ -678,11 +669,6 @@ func (c *Client) DetachGateway(logout bool) error {
 	c.mu.Unlock()
 	if !attached {
 		return nil
-	}
-	if logout && api != nil {
-		logoutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = api.Logout(logoutCtx)
-		cancel()
 	}
 	var err error
 	c.reloadMu.Lock()
@@ -745,7 +731,7 @@ func (c *Client) watch(ctx context.Context) {
 				// The rest of the engine has nothing to do with the server
 				// and keeps running.
 				c.log.Error("the gateway server dropped this session; detaching the gateway", "error", err)
-				if derr := c.DetachGateway(false); derr != nil {
+				if derr := c.DetachGateway(); derr != nil {
 					c.log.Error("could not rebuild the routing engine without the gateway", "error", derr)
 				}
 				c.mu.RLock()
