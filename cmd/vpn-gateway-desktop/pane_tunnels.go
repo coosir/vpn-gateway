@@ -121,15 +121,22 @@ func tunnelCard(cx *core.Scope, k *ctl, tn func() vgui.TunnelView) core.Node {
 					return tagDown
 				}, false),
 			}},
-			wrapRow(6,
-				fact("tunnels.routes", func() string { return strings.Join(tn().Routes, " ") }),
-				fact("tunnels.dns", func() string { return strings.Join(tn().DNS, " ") }),
-				fact("tunnels.search", func() string { return strings.Join(tn().SearchDomains, " ") }),
-				tag("tunnels.tcpdns", func() bool { return enabled(tn()) && !tn().UDP }),
-				tag("tunnels.nothing", func() bool {
-					return enabled(tn()) && tn().UDP && len(tn().Routes)+len(tn().DNS)+len(tn().SearchDomains) == 0
-				}),
-			),
+			// One not in use has nothing to say here, unless it still names
+			// what it carried.
+			core.Show{
+				When: func() bool { return enabled(tn()) || len(tn().Routes)+len(tn().DNS)+len(tn().SearchDomains) > 0 },
+				Then: func(cx *core.Scope) core.Node {
+					return wrapRow(6,
+						fact("tunnels.routes", func() string { return strings.Join(tn().Routes, " ") }),
+						fact("tunnels.dns", func() string { return strings.Join(tn().DNS, " ") }),
+						fact("tunnels.search", func() string { return strings.Join(tn().SearchDomains, " ") }),
+						tag("tunnels.tcpdns", func() bool { return enabled(tn()) && !tn().UDP }),
+						tag("tunnels.nothing", func() bool {
+							return enabled(tn()) && tn().UDP && len(tn().Routes)+len(tn().DNS)+len(tn().SearchDomains) == 0
+						}),
+					)
+				},
+			},
 		},
 	}
 }

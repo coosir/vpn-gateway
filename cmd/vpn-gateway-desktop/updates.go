@@ -4,6 +4,7 @@ package main
 
 import (
 	"runtime"
+	"strconv"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/updater"
@@ -37,10 +38,62 @@ func updateConfig() updater.Config {
 // configureUpdates is for Windows alone, the one system releases are
 // published for.
 func configureUpdates() error {
-	if runtime.GOOS != "windows" {
+	if !updatesPublished {
 		return nil
 	}
 	return updater.Configure(updateConfig())
+}
+
+const updatesPublished = runtime.GOOS == "windows"
+
+// updatesItself reports whether this copy can look for a newer version.
+func updatesItself(cx *core.Scope) bool {
+	m := updater.Status(cx).Capability.Managed
+	return m == updater.ManagedSelf || m == updater.ManagedPage
+}
+
+// updating reports whether an update is on its way in.
+func updating(cx *core.Scope) bool {
+	p := updater.Status(cx).Phase
+	return p == updater.PhaseDownloading || p == updater.PhaseInstalling
+}
+
+// updateLink sits beside the version under the rail, on every pane: it looks
+// for a newer version, and says so when one is known.
+func updateLink(cx *core.Scope, k *ctl) core.Node {
+	t := k.t
+	text := func() string {
+		s := updater.Status(cx)
+		switch {
+		case s.Phase == updater.PhaseDownloading:
+			return strconv.Itoa(int(s.Fraction()*100)) + "%"
+		case s.Phase == updater.PhaseInstalling:
+			return t("update.installingShort")
+		case s.Available.Version != "":
+			return t("update.new")
+		}
+		return t("update.check")
+	}
+	return core.Show{When: func() bool { return updatesItself(cx) }, Then: func(cx *core.Scope) core.Node {
+		return core.View{
+			Role: core.RoleButton, LabelFunc: text, TestID: "rail-update",
+			Disabled:  func() bool { return updating(cx) },
+			Focusable: func() bool { return !updating(cx) },
+			OnPress: func(core.PressEvent) {
+				if !updating(cx) {
+					updater.Check(k.app)
+				}
+			},
+			StyleFunc: func() core.Style {
+				p := pal(cx)
+				return core.Style{Padding: core.Edges{Top: 3, Bottom: 3, Left: 6, Right: 6}, CornerRadius: 4, Cursor: core.CursorPointer,
+					Active: &core.Style{Background: p.pressed}, FocusVisible: focusRing(p)}
+			},
+			Children: []core.Node{label(cx, text, func(p palette) core.Style {
+				return core.Style{FontSize: 11, FontWeight: core.FontWeightMedium, Color: p.accent}
+			})},
+		}
+	}}
 }
 
 // updateCard says which version this is and what is known of a newer one. It
@@ -48,15 +101,8 @@ func configureUpdates() error {
 func updateCard(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
 	status := func() updater.State { return updater.Status(cx) }
-	busy := func() bool {
-		p := status().Phase
-		return p == updater.PhaseDownloading || p == updater.PhaseInstalling
-	}
 	return core.Show{
-		When: func() bool {
-			m := status().Capability.Managed
-			return m == updater.ManagedSelf || m == updater.ManagedPage
-		},
+		When: func() bool { return updatesItself(cx) },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				StyleFunc: func() core.Style {
@@ -83,7 +129,7 @@ func updateCard(cx *core.Scope, k *ctl) core.Node {
 							return t("update.get")
 						}
 						return t("update.check")
-					}, Disabled: busy, OnPress: func() { updater.Check(k.app) }}),
+					}, Disabled: func() bool { return updating(cx) }, OnPress: func() { updater.Check(k.app) }}),
 				},
 			}
 		},

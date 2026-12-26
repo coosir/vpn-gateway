@@ -307,10 +307,18 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 						return core.Style{FontSize: 11, FontFamily: mono, Color: p.faint, Padding: core.Edges{Top: 8, Bottom: 8, Left: 12, Right: 12}}
 					}),
 				}}}},
-			label(cx, func() string { return version.Full() }, func(p palette) core.Style {
-				return core.Style{FontSize: 11, FontFamily: mono, Color: p.faint,
-					Padding: core.Edges{Top: 10, Bottom: 10, Left: 22, Right: 12}, Borders: core.Edges{Top: 1}, BorderColor: p.hair}
-			}),
+			core.View{
+				StyleFunc: func() core.Style {
+					return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, MinHeight: core.Pt(38),
+						Padding: core.Edges{Left: 22, Right: 10}, Borders: core.Edges{Top: 1}, BorderColor: pal(cx).hair}
+				},
+				Children: []core.Node{
+					label(cx, func() string { return version.Full() }, func(p palette) core.Style {
+						return core.Style{FontSize: 11, FontFamily: mono, Color: p.faint}
+					}),
+					updateLink(cx, k),
+				},
+			},
 		},
 	}
 }

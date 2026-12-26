@@ -490,8 +490,9 @@ connections.
 ### Publishing a new version of the client
 
 On Windows the application looks once a day, as its window comes up, for a
-newer version at the address in `cmd/vpn-gateway-desktop/updates.go`, and
-settings has a button that looks at once. It says what it found and waits:
+newer version at the address in `cmd/vpn-gateway-desktop/updates.go`. 检查更新
+beside the version in the window, in the settings and in the tray's menu looks
+at once. It says what it found and waits:
 nothing is downloaded until somebody presses 更新. It then checks the download
 against the signature, puts it in its own place and restarts. The tunnels stay
 up meanwhile; the background service is brought to the same version afterwards

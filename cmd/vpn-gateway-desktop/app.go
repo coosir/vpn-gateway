@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
+	"github.com/nsgo-dev/nsgo/updater"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
@@ -97,6 +98,11 @@ func start(app *core.Scope, configPath string, prefs *uiPrefs, log *slog.Logger)
 	tm := &trayMenu{t: t}
 	tm.set(frameOf(snapshot{Phase: client.PhaseSetup}, t))
 	icon, template := trayIcon(client.PhaseSetup, false)
+	// What a check finds is said in front of the window.
+	var check func()
+	if updatesPublished {
+		check = func() { show(); updater.Check(app) }
+	}
 	tray := desktop.NewTray(app, desktop.TrayOptions{
 		Icon:     icon,
 		Template: template,
@@ -108,6 +114,7 @@ func start(app *core.Scope, configPath string, prefs *uiPrefs, log *slog.Logger)
 				// goroutine: the window has to keep drawing meanwhile.
 				func() { go toggle(c, log) },
 				show,
+				check,
 				func() { app.Quit() },
 			)
 		},
@@ -168,19 +175,23 @@ func (m *trayMenu) set(f frame) {
 	m.mu.Unlock()
 }
 
-func (m *trayMenu) items(toggle, open, quit func()) []desktop.MenuItem {
+// items is the menu; check is nil in a copy that does not update itself.
+func (m *trayMenu) items(toggle, open, check, quit func()) []desktop.MenuItem {
 	m.mu.Lock()
 	f := m.shown
 	m.mu.Unlock()
-	return []desktop.MenuItem{
+	items := []desktop.MenuItem{
 		{Label: m.t("title") + " — " + version.Full(), Disabled: true},
 		{Separator: true},
 		{Label: f.Status, Disabled: true},
 		{Separator: true},
 		{Label: f.Action, Disabled: !f.CanToggle, OnSelect: toggle},
 		{Label: m.t("open"), OnSelect: open},
-		{Label: m.t("quit"), OnSelect: quit},
 	}
+	if check != nil {
+		items = append(items, desktop.MenuItem{Label: m.t("checkUpdate"), OnSelect: check})
+	}
+	return append(items, desktop.MenuItem{Label: m.t("quit"), OnSelect: quit})
 }
 
 // showWindow brings the window forward, with the Dock icon that a window on

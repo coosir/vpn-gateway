@@ -44,4 +44,27 @@ func TestANewVersionIsOfferedFirst(t *testing.T) {
 		t.Error("restarted after being told later")
 	}
 	tc.app.WaitFor("text:查看更新", time.Second)
+
+	// From any pane, beside the version.
+	tc.app.Press("id:nav-home")
+	tc.app.WaitFor("text:有新版本", time.Second)
+	tc.app.Press("id:rail-update")
+	tc.app.WaitUntil(2*time.Second, func() bool { return len(tc.app.Alerts()) == 1 })
+	tc.app.Answer(1)
+}
+
+func TestTheTrayChecksForUpdates(t *testing.T) {
+	tm := &trayMenu{t: translator("zh")}
+	checked := false
+	for _, it := range tm.items(nil, nil, func() { checked = true }, nil) {
+		if it.Label == "检查更新…" {
+			it.OnSelect()
+		}
+	}
+	if !checked {
+		t.Error("the tray has no way to check")
+	}
+	if n := len(tm.items(nil, nil, nil, nil)); n != 7 {
+		t.Errorf("%d items in a copy that does not update itself", n)
+	}
 }

@@ -11,10 +11,11 @@ var trayStrings = map[string]map[string]string{
 		"title":       "vpn-gateway",
 		"description": "企业网关客户端",
 
-		"open":       "打开控制台",
-		"connect":    "连接",
-		"disconnect": "断开",
-		"quit":       "退出",
+		"open":        "打开控制台",
+		"connect":     "连接",
+		"disconnect":  "断开",
+		"checkUpdate": "检查更新…",
+		"quit":        "退出",
 
 		"status.setup":       "尚未配置",
 		"status.signedout":   "尚未登录网关",
@@ -62,10 +63,11 @@ var trayStrings = map[string]map[string]string{
 		"title":       "vpn-gateway",
 		"description": "The enterprise gateway client",
 
-		"open":       "Open console",
-		"connect":    "Connect",
-		"disconnect": "Disconnect",
-		"quit":       "Quit",
+		"open":        "Open console",
+		"connect":     "Connect",
+		"disconnect":  "Disconnect",
+		"checkUpdate": "Check for updates…",
+		"quit":        "Quit",
 
 		"status.setup":       "Not set up yet",
 		"status.signedout":   "Not logged in to the gateway",
