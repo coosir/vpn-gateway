@@ -517,7 +517,7 @@ The manifest is signed with a key kept out of the repository, at
 Back it up. An installed copy accepts nothing signed with any other key, so
 losing it means handing the next version to everybody by hand, as is the case
 for every Windows copy from before build 0104 and every macOS one from before
-0107, which cannot update themselves.
+0108, which cannot update themselves.
 
 A copy in a directory its user cannot write to, such as `Program Files`, is
 not replaced; it opens the download instead. So does a macOS copy still running

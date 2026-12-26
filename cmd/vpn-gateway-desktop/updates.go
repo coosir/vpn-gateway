@@ -3,11 +3,13 @@
 package main
 
 import (
+	"net/http"
 	"runtime"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/updater"
+	"github.com/nsgo-dev/nsgo/updater/updatehttp"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
 )
@@ -39,6 +41,13 @@ func updateConfig() updater.Config {
 func configureUpdates() error {
 	if !updatesPublished {
 		return nil
+	}
+	if runtime.GOOS == "darwin" {
+		// nsgo 0.7.0 readies the system's HTTP client on macOS only for
+		// images, sounds and the like, none of which are used here: without
+		// one of its own every check fails with "no HTTP client". No timeout,
+		// which would bound the whole download; the updater has its own.
+		updatehttp.Use(&http.Client{})
 	}
 	return updater.Configure(updateConfig())
 }
