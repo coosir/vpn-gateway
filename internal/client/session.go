@@ -128,12 +128,6 @@ type SessionStatus struct {
 	Since     time.Time `json:"since"`
 	LastError string    `json:"last_error,omitempty"`
 
-	// Server describes what the bundle points at, empty without one.
-	Server     string `json:"server,omitempty"`
-	ServerName string `json:"server_name,omitempty"`
-	// TunnelCount is how many tunnels the gateway has.
-	TunnelCount int `json:"tunnel_count"`
-
 	Gateway GatewayStatus `json:"gateway"`
 
 	ConfigPath string `json:"config_path"`
@@ -239,14 +233,7 @@ func (s *Session) Status() SessionStatus {
 		Rev:        s.rev,
 		Gateway:    GatewayStatus{Configured: s.bundle != nil},
 	}
-	if s.client != nil {
-		st.TunnelCount = len(s.client.Tunnels())
-	} else if s.bundle != nil {
-		st.TunnelCount = len(s.bundle.Tunnels)
-	}
 	if s.bundle != nil {
-		st.Server = s.bundle.Server.Address
-		st.ServerName = s.bundle.Server.ServerName
 		st.Gateway.APIURL = s.bundle.Server.APIURL
 		if s.tokenFor(s.bundle) != "" {
 			st.Gateway.SignedIn, st.Gateway.Username = true, s.user

@@ -44,7 +44,7 @@ type fakeController struct {
 func (f *fakeController) Status() client.SessionStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return client.SessionStatus{Phase: f.phase, ConfigPath: f.configPath, TunnelCount: 1, Rev: f.rev,
+	return client.SessionStatus{Phase: f.phase, ConfigPath: f.configPath, Rev: f.rev,
 		Gateway: client.GatewayStatus{SignedIn: f.signedIn}}
 }
 
@@ -194,7 +194,7 @@ func TestEverythingNeedsTheToken(t *testing.T) {
 	// could otherwise reroute this machine's traffic just by connecting.
 	_, _, _, srv := testServer(t)
 
-	for _, path := range []string{"/api/state", "/api/rules"} {
+	for _, path := range []string{"/api/state", "/api/interfaces"} {
 		if resp := do(t, srv, http.MethodGet, path, "", ""); resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("GET %s without a token returned %d, want 401", path, resp.StatusCode)
 		}
@@ -259,7 +259,7 @@ func TestRulesAreNeverNullOnTheWire(t *testing.T) {
 	ctl.cfg.Rules = nil
 	ctl.mu.Unlock()
 
-	for _, path := range []string{"/api/state", "/api/rules"} {
+	for _, path := range []string{"/api/state", "/api/interfaces"} {
 		resp := do(t, srv, http.MethodGet, path, "tok", "")
 		body, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
@@ -346,23 +346,14 @@ func TestSettingsChangeWhatIsApplied(t *testing.T) {
 	}
 }
 
-func TestHandlersSayWhenNothingIsConnected(t *testing.T) {
-	// Every one of these needs a routing engine, and the interface is usable
-	// before there is one.
+func TestTheConfigurationSaysWhenNothingIsConnected(t *testing.T) {
+	// It needs a routing engine, and the interface is usable before there is
+	// one.
 	_, _, _, srv := testServer(t)
-	for _, path := range []string{
-		"/api/generated-config", "/api/tunnels/office/logs",
-	} {
-		resp := do(t, srv, http.MethodGet, path, "tok", "")
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusConflict {
-			t.Errorf("GET %s returned %d, want 409", path, resp.StatusCode)
-		}
-	}
-	resp := do(t, srv, http.MethodPost, "/api/tunnels/office/reconnect", "tok", "")
+	resp := do(t, srv, http.MethodGet, "/api/generated-config", "tok", "")
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusConflict {
-		t.Errorf("reconnect returned %d, want 409", resp.StatusCode)
+		t.Errorf("the generated configuration returned %d, want 409", resp.StatusCode)
 	}
 }
 
@@ -608,11 +599,13 @@ func TestPickingAStackIsRememberedAsAChoice(t *testing.T) {
 	}
 }
 
-// What the client no longer does is not answered for either, so a window from
+// What the client no longer does -- the ordinary proxy, running the
+// gateway's tunnels, reading their logs -- is not answered for either, so a window from
 // before says the service cannot do it rather than believing that it did.
-func TestTheOrdinaryProxyIsGone(t *testing.T) {
+func TestWhatIsGoneIsRefused(t *testing.T) {
 	_, ctl, _, srv := testServer(t)
-	for _, call := range []string{"POST /api/nodes", "POST /api/mode", "PUT /api/proxy-rules", "POST /api/subscriptions", "PUT /api/request-log", "POST /api/gateway"} {
+	for _, call := range []string{"POST /api/nodes", "POST /api/mode", "PUT /api/proxy-rules", "POST /api/subscriptions", "PUT /api/request-log", "POST /api/gateway",
+		"GET /api/tunnels/office/logs", "POST /api/tunnels/office/start", "POST /api/tunnels/office/stop", "POST /api/tunnels/office/reconnect"} {
 		method, path, _ := strings.Cut(call, " ")
 		resp := do(t, srv, method, path, "tok", "{}")
 		resp.Body.Close()
@@ -646,16 +639,12 @@ func TestTheGatewaysAccount(t *testing.T) {
 	if signedIn(do(t, srv, http.MethodPost, "/api/gateway/logout", "tok", `{}`)) {
 		t.Error("the state after signing out does not say so")
 	}
-	// A window from before there was a sign-in saves them as settings. An
-	// unfilled form is not a sign-in.
-	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"","password":"","auto_routes":true}`))
-	signedIn(do(t, srv, http.MethodPut, "/api/settings", "tok", `{"username":"old","password":"way"}`))
 
-	want := []string{"bob| p w ", "a>b", "old|way"}
+	want := []string{"bob| p w ", "a>b"}
 	if got := strings.Join(ctl.signIns, ","); got != strings.Join(want, ",") {
 		t.Errorf("signed in with %q, want %q", ctl.signIns, want)
 	}
-	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "way") {
+	if raw, _ := os.ReadFile(path); strings.Contains(string(raw), "p w") {
 		t.Errorf("a password was written to the configuration:\n%s", raw)
 	}
 

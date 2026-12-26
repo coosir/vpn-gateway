@@ -3,10 +3,8 @@
 package main
 
 import (
-	"sort"
-	"strings"
-
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
+	"github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
 
 // snapshot is the little of the service's state that fits in a menu.
@@ -16,9 +14,8 @@ type snapshot struct {
 	Retrying bool
 	// SignedOut means nobody is signed in to the gateway, which is done in
 	// the window.
-	SignedOut   bool
-	TunnelCount int
-	Tunnels     []tunnelLine
+	SignedOut bool
+	Tunnels   []ui.TunnelView
 
 	// NoService means there is no service to drive: it is not installed, not
 	// running, or belongs to another configuration. The window is where
@@ -28,16 +25,6 @@ type snapshot struct {
 	// own state rather than an error: the routing is still up, and saying
 	// nothing would show a healthy menu bar over a client nobody can reach.
 	Unreachable bool
-}
-
-type tunnelLine struct {
-	Name string
-	Up   bool
-	// Wanted is whether the tunnel was asked to dial at all. One that was not
-	// is stopped on purpose -- disabled on the server, or stopped by hand --
-	// and counting it as a tunnel that ought to be up turns every deliberate
-	// choice into a warning nobody can clear.
-	Wanted bool
 }
 
 // snapshotOf reduces the application's view of the service to the menu's.
@@ -55,20 +42,10 @@ func snapshotOf(c connState) snapshot {
 	}
 
 	st := c.State
-	snap := snapshot{
-		Phase:       phaseOf(st),
-		Retrying:    canStop(st.Session.Phase, st.Session.LastError) && st.Session.Phase == client.PhaseConnecting,
-		SignedOut:   phaseOf(st) != client.PhaseSetup && mustSignIn(st),
-		TunnelCount: st.Session.TunnelCount,
+	return snapshot{
+		Phase:     phaseOf(st),
+		Retrying:  canStop(st.Session.Phase, st.Session.LastError) && st.Session.Phase == client.PhaseConnecting,
+		SignedOut: phaseOf(st) != client.PhaseSetup && mustSignIn(st),
+		Tunnels:   st.Tunnels,
 	}
-	for _, t := range st.Tunnels {
-		snap.Tunnels = append(snap.Tunnels, tunnelLine{Name: t.Name, Up: t.Up, Wanted: t.Wanted})
-	}
-	sortTunnels(snap.Tunnels)
-	return snap
-}
-
-// sortTunnels keeps the menu from reordering itself between refreshes.
-func sortTunnels(lines []tunnelLine) {
-	sort.Slice(lines, func(i, j int) bool { return strings.Compare(lines[i].Name, lines[j].Name) < 0 })
 }

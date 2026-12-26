@@ -58,9 +58,7 @@ func TestRuleRoundTripsThroughJSONAndYAML(t *testing.T) {
 	}
 
 	path := writeClientConfig(t, "bundle: /dev/null\nproxy: {enabled: true}\n")
-	if err := SaveRules(path, decoded); err != nil {
-		t.Fatal(err)
-	}
+	saveRules(t, path, decoded)
 	cfg, err := LoadConfig(path)
 	if err != nil {
 		t.Fatal(err)

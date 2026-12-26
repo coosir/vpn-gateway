@@ -51,8 +51,6 @@ func (f *fakeService) handler() http.Handler {
 		f.bodies[key] = string(body)
 
 		switch {
-		case key == "GET /api/state":
-			json.NewEncoder(w).Encode(f.state)
 		case key == "GET /api/events":
 			w.Header().Set("Content-Type", "text/event-stream")
 			raw, _ := json.Marshal(f.state)
@@ -60,8 +58,6 @@ func (f *fakeService) handler() http.Handler {
 			f.state.Session.Phase = client.PhaseConnected
 			raw, _ = json.Marshal(f.state)
 			fmt.Fprintf(w, "data: %s\n\n", raw)
-		case strings.HasSuffix(key, "/logs"):
-			fmt.Fprintf(w, "the log of %s\n", strings.Split(r.URL.Path, "/")[3])
 		case key == "GET /api/generated-config":
 			io.WriteString(w, `{"outbounds":[]}`)
 		case f.refuse != "" && r.Method != http.MethodGet:
@@ -90,10 +86,7 @@ func TestEveryRequestCarriesTheToken(t *testing.T) {
 	f, a := testAPI(t, ui.State{})
 	ctx := context.Background()
 	for _, call := range []func() error{
-		func() error { _, err := a.State(ctx); return err },
 		func() error { return a.Connect(ctx) },
-		func() error { return a.Tunnel(ctx, "office", tunnelStart) },
-		func() error { _, err := a.Logs(ctx, "office", 10); return err },
 		func() error { _, err := a.GeneratedConfig(ctx); return err },
 		func() error { return a.ImportBundle(ctx, []byte(`{}`)) },
 		func() error { return a.Answer(ctx, "p1", "123456") },
@@ -130,7 +123,6 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 		key  string
 		body string
 	}{
-		{func() error { return a.Tunnel(ctx, "office", tunnelReconnect) }, "POST /api/tunnels/office/reconnect", ""},
 		{func() error { return a.SignIn(ctx, "bob", "pw") }, "POST /api/gateway/login", `{"password":"pw","username":"bob"}`},
 		{func() error { return a.SignOut(ctx) }, "POST /api/gateway/logout", ""},
 		{func() error { return a.ChangePassword(ctx, "a", "b") }, "PUT /api/gateway/password", `{"current_password":"a","new_password":"b"}`},

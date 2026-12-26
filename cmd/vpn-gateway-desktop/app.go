@@ -282,23 +282,13 @@ func buildView(st snapshot, t func(string, ...any) string) view {
 	}
 
 	// Connected: the tunnels themselves decide what this looks like, and only
-	// the ones that were asked to dial. A tunnel disabled on the server, or
-	// stopped by hand, is not a tunnel that is down: counting it turns a
+	// the ones in use. A tunnel disabled on the server, or stopped there by
+	// hand, is not a tunnel that is down: counting it turns a
 	// deliberate choice into a warning that can never be cleared.
 	v.CanToggle = true
 	v.Action = t("disconnect")
 
-	wanted, up := 0, 0
-	for _, tn := range st.Tunnels {
-		if !tn.Wanted {
-			continue
-		}
-		wanted++
-		if tn.Up {
-			up++
-		}
-	}
-
+	up, wanted := tunnelsUp(st.Tunnels)
 	if wanted == 0 {
 		v.Status = t("status.connected")
 		v.Tooltip = t("tip.connected")
@@ -306,9 +296,9 @@ func buildView(st snapshot, t func(string, ...any) string) view {
 		return v
 	}
 
-	v.Status = t("status.up", up, wanted)
-	v.Tooltip = t("tip.ok", up, wanted)
-	// A tunnel that was asked to dial and is not carrying traffic has to show
+	v.Status = t("status.up", tunnelCount(up, wanted))
+	v.Tooltip = t("tip.ok", tunnelCount(up, wanted))
+	// A tunnel that is in use and not carrying traffic has to show
 	// in the menu bar. Otherwise the one moment someone needs to look is the
 	// one moment it looks fine.
 	v.Healthy = up == wanted

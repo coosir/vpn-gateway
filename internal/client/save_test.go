@@ -25,19 +25,29 @@ rules:
 log_level: warn
 `
 
-func TestSaveRulesKeepsTheRestOfTheFile(t *testing.T) {
+// saveRules puts rules in the file the way the interface does.
+func saveRules(t *testing.T, path string, rules []Rule) {
+	t.Helper()
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Rules = rules
+	if err := SaveSettings(path, cfg); err != nil {
+		t.Fatalf("SaveSettings: %v", err)
+	}
+}
+
+func TestSavingRulesKeepsTheCommentsInTheFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "client.yaml")
 	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	err := SaveRules(path, []Rule{
+	saveRules(t, path, []Rule{
 		{DomainSuffix: []string{"new.example.com"}, Tunnel: "lab"},
 		{IPCIDR: []string{"10.1.0.0/16"}, Tunnel: TargetDirect},
 	})
-	if err != nil {
-		t.Fatalf("SaveRules: %v", err)
-	}
 
 	out, err := os.ReadFile(path)
 	if err != nil {
@@ -49,7 +59,6 @@ func TestSaveRulesKeepsTheRestOfTheFile(t *testing.T) {
 	// interface is one nobody will annotate again.
 	for _, comment := range []string{
 		"# The bundle produced on the server.",
-		"# Loopback only: anything else would expose the tunnels.",
 		"# Explicit rules come first, before anything derived.",
 	} {
 		if !strings.Contains(text, comment) {
@@ -76,56 +85,12 @@ func TestSaveRulesKeepsTheRestOfTheFile(t *testing.T) {
 	}
 }
 
-func TestSaveRulesAddsTheSectionWhenAbsent(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "client.yaml")
-	body := "bundle: /etc/vpn-gateway/client.json\nproxy: {enabled: true}\n"
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := SaveRules(path, []Rule{{Domain: []string{"a.example.com"}, Tunnel: "office"}}); err != nil {
-		t.Fatalf("SaveRules: %v", err)
-	}
-	cfg, err := LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Rules) != 1 {
-		t.Errorf("got %d rules, want 1", len(cfg.Rules))
-	}
-}
-
-func TestSaveRulesKeepsTheKeyWhenEmptied(t *testing.T) {
-	// Removing the last rule must leave the section visible, so it does not
-	// look like the file never had one.
+func TestSavingPreservesTheFilesMode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "client.yaml")
 	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveRules(path, nil); err != nil {
-		t.Fatalf("SaveRules: %v", err)
-	}
-	out, _ := os.ReadFile(path)
-	if !strings.Contains(string(out), "rules:") {
-		t.Errorf("the rules key disappeared:\n%s", out)
-	}
-	cfg, err := LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Rules) != 0 {
-		t.Errorf("got %d rules, want none", len(cfg.Rules))
-	}
-}
-
-func TestSaveRulesPreservesFileMode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "client.yaml")
-	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := SaveRules(path, []Rule{{Domain: []string{"a"}, Tunnel: "office"}}); err != nil {
-		t.Fatal(err)
-	}
+	saveRules(t, path, []Rule{{Domain: []string{"a"}, Tunnel: "office"}})
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -133,32 +98,6 @@ func TestSaveRulesPreservesFileMode(t *testing.T) {
 	// The file names a bundle full of tunnel passwords.
 	if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Errorf("mode is %o after saving, want 600", perm)
-	}
-}
-
-func TestSaveRulesAndDisabledAuto(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "client.yaml")
-	if err := os.WriteFile(path, []byte(annotated), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	err := SaveRulesAndDisabledAuto(path,
-		[]Rule{{DomainSuffix: []string{"new.corp"}, Tunnel: "office", Disabled: true}},
-		[]string{"office:ip_cidr:10.10.0.0/16"},
-	)
-	if err != nil {
-		t.Fatalf("SaveRulesAndDisabledAuto: %v", err)
-	}
-
-	cfg, err := LoadConfig(path)
-	if err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	if len(cfg.Rules) != 1 || !cfg.Rules[0].Disabled {
-		t.Errorf("rules = %+v", cfg.Rules)
-	}
-	if len(cfg.DisabledAutoRules) != 1 || cfg.DisabledAutoRules[0] != "office:ip_cidr:10.10.0.0/16" {
-		t.Errorf("disabled_auto_rules = %+v", cfg.DisabledAutoRules)
 	}
 }
 

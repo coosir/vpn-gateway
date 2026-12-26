@@ -22,7 +22,7 @@ var trayStrings = map[string]map[string]string{
 		"status.connecting":  "连接中…",
 		"status.failed":      "连接失败",
 		"status.connected":   "已连接",
-		"status.up":          "%d/%d 条隧道在线",
+		"status.up":          "%v 条隧道在线",
 		"status.unreachable": "后台服务没有响应",
 
 		"tunnel.up":   "在线",
@@ -34,7 +34,7 @@ var trayStrings = map[string]map[string]string{
 		"tip.connecting":  "vpn-gateway — 连接中",
 		"tip.failed":      "vpn-gateway — 连接失败",
 		"tip.connected":   "vpn-gateway — 已连接",
-		"tip.ok":          "vpn-gateway — %d/%d 条隧道在线",
+		"tip.ok":          "vpn-gateway — %v 条隧道在线",
 		"tip.unreachable": "vpn-gateway — 后台服务在运行，但界面连不上",
 
 		"signon.title": "%s — 单点登录",
@@ -77,7 +77,7 @@ var trayStrings = map[string]map[string]string{
 		"status.connecting":  "Connecting…",
 		"status.failed":      "Could not connect",
 		"status.connected":   "Connected",
-		"status.up":          "%d/%d tunnels up",
+		"status.up":          "%v tunnels up",
 		"status.unreachable": "The service is not answering",
 
 		"tunnel.up":   "up",
@@ -89,7 +89,7 @@ var trayStrings = map[string]map[string]string{
 		"tip.connecting":  "vpn-gateway — connecting",
 		"tip.failed":      "vpn-gateway — could not connect",
 		"tip.connected":   "vpn-gateway — connected",
-		"tip.ok":          "vpn-gateway — %d/%d tunnels up",
+		"tip.ok":          "vpn-gateway — %v tunnels up",
 		"tip.unreachable": "vpn-gateway — the background service is running but its interface cannot be reached",
 
 		"signon.title": "%s — sign in",

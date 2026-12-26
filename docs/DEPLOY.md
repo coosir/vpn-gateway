@@ -660,7 +660,8 @@ For accessing the server's own local area network (LAN), local subnets, or VPC i
       search_domains: "lan.example"
 ```
 
-Tunnels do not dial by themselves (except `direct` host tunnels, which are available immediately). Connect this one from the client, or set
+Tunnels do not dial by themselves (except `direct` host tunnels, which are
+available immediately). Start this one on the admin page, or set
 `autostart: true` on it. Either way it stops after `max_attempts` failures
 rather than knocking at a gateway that is refusing it, because enough failed
 authentications in a row is what locks a corporate account.
@@ -680,8 +681,8 @@ Set `manual: true` on those:
 
 A manual tunnel starts down after a restart and stands down again as soon as
 it stops being up, keeping the reason on the tunnel so the interface can say
-why. Connect it from the client, with a phone in hand. It cannot be combined
-with `autostart`; the server refuses a configuration that sets both.
+why. Start it on the admin page, with a phone in hand: the code is asked for
+there and in every connected client. It cannot be combined with `autostart`; the server refuses a configuration that sets both.
 
 A session that is still up is adopted rather than stopped, so upgrading the
 server does not cost another code.
@@ -763,8 +764,8 @@ one:
     devices: ["/dev/net/tun"]
 ```
 
-Connect it from the **desktop client**. A window opens on the gateway's own
-sign-on page, you sign in there, and the tunnel connects by itself the moment
+Start it on the admin page with the **desktop client** connected. The client
+opens a window on the gateway's own sign-on page, you sign in there, and the tunnel connects by itself the moment
 you are through -- there is nothing to type back. It has to be that client and
 not a browser: the gateway finishes by leaving a cookie on its own website,
 and a page served from loopback cannot read one belonging to another origin.
@@ -905,11 +906,11 @@ a space, a `#`, or a quote, look at how it is written in
 
 **A tunnel keeps reconnecting.** It should not: after `max_attempts` failures
 it stops and waits, and wrong credentials stop it at once. If you are watching
-it retry, that is the few attempts it is allowed. Reconnect from the client
-once whatever was wrong has been dealt with.
+it retry, that is the few attempts it is allowed. Reconnect it on the
+admin page once whatever was wrong has been dealt with.
 
 **A tunnel says stopped and will not come up on its own.** That is the
-default. Connect it from the client, or set `autostart: true`.
+default. Start it on the admin page, or set `autostart: true`.
 
 **An intranet name does not resolve, but its address works.** The tunnel
 reported no resolver. Set `extra.dns` to the VPN's own DNS server.

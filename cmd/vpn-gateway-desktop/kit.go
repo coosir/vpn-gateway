@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -33,8 +34,6 @@ type ctl struct {
 	// alert is said over every pane: what went wrong where there was no
 	// toolbar to say it beside.
 	alert *core.Signal[note]
-	// logsOf is the tunnel whose log is showing, set by whatever leads there.
-	logsOf *core.Signal[string]
 }
 
 // st is the service's state, read where it is shown so only that part
@@ -115,18 +114,26 @@ func phaseText(t func(string, ...any) string, p client.Phase) string {
 	return t("phase." + string(p))
 }
 
-// tunnelsUp counts the tunnels wanted and those of them up.
-func tunnelsUp(st vgui.State) (up, wanted int) {
-	for _, tn := range st.Tunnels {
-		if tn.Wanted {
-			wanted++
+// enabled reports whether a tunnel is in use. One that is disabled or stopped
+// on the server is not down: nobody at this client can do anything about it.
+func enabled(tn vgui.TunnelView) bool { return tn.Wanted || tn.Up }
+
+// tunnelsUp counts the tunnels in use and those of them up. Every place that
+// says how many tunnels there are counts them here, so that they agree.
+func tunnelsUp(tunnels []vgui.TunnelView) (up, inUse int) {
+	for _, tn := range tunnels {
+		if enabled(tn) {
+			inUse++
 			if tn.Up {
 				up++
 			}
 		}
 	}
-	return up, wanted
+	return up, inUse
 }
+
+// tunnelCount writes what tunnelsUp counted.
+func tunnelCount(up, inUse int) string { return strconv.Itoa(up) + "/" + strconv.Itoa(inUse) }
 
 // duration says how long is left, in the language showing.
 func duration(t func(string, ...any) string, d time.Duration) string {

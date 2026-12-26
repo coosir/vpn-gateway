@@ -66,7 +66,6 @@ func (f *fakeService) sent(t *testing.T, app *nsgotest.App, key string) string {
 func someState() vgui.State {
 	var st vgui.State
 	st.Session.Phase = client.PhaseConnected
-	st.Session.ServerName = "corp"
 	st.Session.Gateway = client.GatewayStatus{Configured: true, APIURL: "http://gw:8642", SignedIn: true, Username: "bob"}
 	st.Tunnels = []vgui.TunnelView{
 		{Name: "lab", Wanted: true, UDP: true},
@@ -89,7 +88,6 @@ func (f *fakeService) wasSent(key string) bool {
 func TestTheMainButtonDoesWhatTheConnectionNeeds(t *testing.T) {
 	st := someState()
 	tc, f := startAttached(t, "en", st)
-	tc.app.WaitFor("text:1 / 2", time.Second)
 	tc.app.WaitFor("role:button Disconnect", time.Second)
 	tc.app.Press("id:home-toggle")
 	f.sent(t, tc.app, "POST /api/disconnect")
@@ -139,24 +137,35 @@ func TestConnectingWithNobodySignedInLeadsToSigningIn(t *testing.T) {
 	}
 }
 
-// Nothing about tunnels is there to go to without a gateway, and their logs
-// only for an administrator.
+// Nothing about tunnels is there to go to without a gateway.
 func TestThePanesFollowWhatThereIsToShow(t *testing.T) {
-	st := someState()
 	has := func(st vgui.State, id string) bool {
 		tc, _ := startAttached(t, "en", st)
 		tc.app.WaitFor("id:nav-gateway", time.Second)
 		return tc.app.Exists("id:nav-" + id)
 	}
-	if !has(st, paneTunnels) || !has(st, paneRules) || !has(st, paneConfig) || has(st, paneLogs) {
-		t.Error("a user sees the wrong panes")
+	if st := someState(); !has(st, paneTunnels) || !has(st, paneRules) || !has(st, paneSettings) {
+		t.Error("the wrong panes with a gateway")
 	}
-	st.IsAdmin = true
-	if !has(st, paneLogs) {
-		t.Error("an administrator does not see the logs")
-	}
-	if bare := (vgui.State{}); has(bare, paneTunnels) || has(bare, paneRules) || has(bare, paneConfig) || !has(bare, paneSettings) {
+	if bare := (vgui.State{}); has(bare, paneTunnels) || has(bare, paneRules) || !has(bare, paneSettings) {
 		t.Error("the wrong panes without a gateway")
+	}
+}
+
+// The menu, the home pane, the tray and the list agree on how many tunnels
+// there are: the ones in use. The menu once counted the disabled ones too.
+func TestEveryCountOfTunnelsIsTheSame(t *testing.T) {
+	st := someState()
+	st.Tunnels = append(st.Tunnels, vgui.TunnelView{Name: "old"}, vgui.TunnelView{Name: "older"})
+	tc, _ := startAttached(t, "en", st)
+	tc.app.WaitFor("text:1/2 >> nth=1", time.Second)
+	if v := buildView(snapshotOf(*stateOf(tc)), translator("en")); !strings.HasPrefix(v.Status, "1/2 ") {
+		t.Errorf("the tray says %q", v.Status)
+	}
+	tc.app.Press("id:nav-tunnels")
+	tc.app.WaitFor("text:2 more disabled on the gateway.", time.Second)
+	if !tc.app.Exists("id:tunnel >> nth=1") || tc.app.Exists("id:tunnel >> nth=2") {
+		t.Error("the list is not of the two tunnels in use")
 	}
 }
 
@@ -175,30 +184,14 @@ func TestSwitchingARuleOffSendsThemAll(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAdministratorRunsTunnels(t *testing.T) {
-	st := someState()
-	tc, _ := startAttached(t, "en", st)
-	tc.app.Press("id:nav-tunnels")
-	tc.app.WaitFor("text:10.8.0.0/16", time.Second)
-	if tc.app.Exists("id:tunnel-stop") {
-		t.Error("a user is offered to stop a tunnel")
+func TestTheGeneratedConfigurationIsShownWhenOpened(t *testing.T) {
+	tc, f := startAttached(t, "en", someState())
+	tc.app.Press("id:nav-gateway")
+	tc.app.WaitFor("id:config-toggle", time.Second)
+	if f.wasSent("GET /api/generated-config") {
+		t.Error("it was read before anybody asked to see it")
 	}
-
-	st.IsAdmin = true
-	tc, f := startAttached(t, "en", st)
-	tc.app.Press("id:nav-tunnels")
-	tc.app.WaitFor("id:tunnel-stop >> nth=1", time.Second)
-	tc.app.Press("id:tunnel-stop >> nth=1")
-	f.sent(t, tc.app, "POST /api/tunnels/office/stop")
-	tc.app.Press("id:tunnel-logs >> nth=1")
-	tc.app.WaitFor("text:the log of office", 2*time.Second)
-	tc.app.Press("id:logs-reconnect")
-	f.sent(t, tc.app, "POST /api/tunnels/office/reconnect")
-}
-
-func TestTheGeneratedConfigurationIsShown(t *testing.T) {
-	tc, _ := startAttached(t, "en", someState())
-	tc.app.Press("id:nav-config")
+	tc.app.Press("id:config-toggle")
 	tc.app.WaitFor("text:{\n  \"outbounds\": []\n}", 2*time.Second)
 }
 

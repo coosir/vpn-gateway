@@ -54,8 +54,8 @@ func TestImportingABundleConfiguresTheGateway(t *testing.T) {
 	if !st.Gateway.Configured {
 		t.Errorf("gateway = %+v, want configured", st.Gateway)
 	}
-	if st.Server != "vpn.example:443" || st.TunnelCount != 1 {
-		t.Errorf("status = %+v", st)
+	if st.Gateway.APIURL == "" || len(s.bundle.Tunnels) != 1 {
+		t.Errorf("status = %+v, bundle = %+v", st, s.bundle)
 	}
 
 	// The configuration is written so the next start finds it.
@@ -88,8 +88,8 @@ func TestABadBundleDoesNotReplaceAGoodOne(t *testing.T) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
-	if st := s.Status(); st.TunnelCount != 1 {
-		t.Errorf("the working bundle was replaced: %+v", st)
+	if len(s.bundle.Tunnels) != 1 {
+		t.Errorf("the working bundle was replaced: %+v", s.bundle)
 	}
 }
 
@@ -107,8 +107,8 @@ func TestBundleCarryingAnOldAPITokenStillImports(t *testing.T) {
 	if err := s.ImportBundle([]byte(raw)); err != nil {
 		t.Fatalf("a bundle from an older server should still import: %v", err)
 	}
-	if st := s.Status(); st.TunnelCount != 1 {
-		t.Errorf("tunnel count = %d, want 1", st.TunnelCount)
+	if n := len(s.bundle.Tunnels); n != 1 {
+		t.Errorf("tunnel count = %d, want 1", n)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestSessionReloadsWhatWasSaved(t *testing.T) {
 
 	// A second session over the same paths picks up where the first left off.
 	again := NewSession(path, nil, slog.New(slog.DiscardHandler))
-	if st := again.Status(); st.Phase != PhaseIdle || st.TunnelCount != 1 {
+	if st := again.Status(); st.Phase != PhaseIdle || len(again.bundle.Tunnels) != 1 {
 		t.Errorf("a restarted session came back as %+v", st)
 	}
 }

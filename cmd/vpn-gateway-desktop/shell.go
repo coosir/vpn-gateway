@@ -19,20 +19,15 @@ const (
 	paneHome     = "home"
 	paneTunnels  = "tunnels"
 	paneRules    = "rules"
-	paneLogs     = "logs"
 	paneSettings = "settings"
-	paneConfig   = "config"
 	paneGateway  = "gateway"
 )
 
-// paneShown reports whether a pane is there to go to: the tunnels, their
-// rules and what they compile to mean nothing until there is a gateway, and
-// the logs only to an administrator.
+// paneShown reports whether a pane is there to go to: the tunnels and their
+// rules mean nothing until there is a gateway.
 func paneShown(st vgui.State, id string) bool {
 	switch id {
-	case paneLogs:
-		return st.Session.Gateway.Configured && st.IsAdmin
-	case paneTunnels, paneRules, paneConfig:
+	case paneTunnels, paneRules:
 		return st.Session.Gateway.Configured
 	}
 	return true
@@ -136,14 +131,13 @@ func barButton(cx *core.Scope, iconName string, text, name func() string, testID
 // panes beside the pane showing.
 func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs *uiPrefs) core.Node {
 	k := &ctl{
-		app:    cx,
-		state:  state,
-		conn:   c,
-		t:      prefs.t,
-		ui:     prefs,
-		pane:   core.NewSignal(cx, paneHome),
-		alert:  core.NewSignal(cx, note{}),
-		logsOf: core.NewSignal(cx, ""),
+		app:   cx,
+		state: state,
+		conn:  c,
+		t:     prefs.t,
+		ui:    prefs,
+		pane:  core.NewSignal(cx, paneHome),
+		alert: core.NewSignal(cx, note{}),
 	}
 	// What went wrong on one pane is not news on the next.
 	cx.Effect(func() { k.pane.Get(); k.alert.Set(note{}) })
@@ -176,9 +170,7 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 				paneOf(paneHome, homePane),
 				paneOf(paneTunnels, tunnelsPane),
 				paneOf(paneRules, rulesPane),
-				paneOf(paneLogs, logsPane),
 				paneOf(paneSettings, settingsPane),
-				paneOf(paneConfig, configPane),
 				paneOf(paneGateway, gatewayPane),
 			}},
 			promptDialog(cx, k),
@@ -197,7 +189,7 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 			}),
 		}}
 	}
-	item := func(id, iconName, textKey string, count func() int) core.Node {
+	item := func(id, iconName, textKey string, count func() string) core.Node {
 		current := func() bool { return k.pane.Get() == id }
 		children := []core.Node{
 			core.Icon{SVG: materialIcon(iconName), StyleFunc: func() core.Style {
@@ -217,7 +209,7 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 			})),
 		}
 		if count != nil {
-			children = append(children, core.Show{When: func() bool { return count() > 0 }, Then: func(cx *core.Scope) core.Node {
+			children = append(children, core.Show{When: func() bool { return count() != "" }, Then: func(cx *core.Scope) core.Node {
 				return core.View{StyleFunc: func() core.Style {
 					p := pal(cx)
 					s := core.Style{Padding: core.Edges{Top: 1, Bottom: 1, Left: 6, Right: 6}, CornerRadius: 10, Background: p.pressed}
@@ -225,7 +217,7 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 						s.Background = p.tintFirm
 					}
 					return s
-				}, Children: []core.Node{label(cx, func() string { return strconv.Itoa(count()) }, func(p palette) core.Style {
+				}, Children: []core.Node{label(cx, count, func(p palette) core.Style {
 					s := core.Style{FontSize: 11, FontFamily: mono, Color: p.dim}
 					if current() {
 						s.Color = p.onTintFirm
@@ -291,15 +283,24 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 					// A heading with nothing under it, before there is a gateway,
 					// is not shown.
 					core.Show{When: func() bool { return paneShown(k.st(), paneTunnels) }, Then: func(cx *core.Scope) core.Node {
-						return group(func() string { return t("nav.manageGroup") })
+						return group(func() string { return t("nav.networkGroup") })
 					}},
-					item(paneTunnels, "tunnels", "nav.tunnels", func() int { return len(k.st().Tunnels) }),
-					item(paneRules, "rules", "nav.rules", func() int { return len(k.st().Rules) }),
+					item(paneTunnels, "tunnels", "nav.tunnels", func() string {
+						// The number the home pane and the tray show.
+						if up, enabled := tunnelsUp(k.st().Tunnels); enabled > 0 {
+							return tunnelCount(up, enabled)
+						}
+						return ""
+					}),
+					item(paneRules, "rules", "nav.rules", func() string {
+						if n := len(k.st().Rules); n > 0 {
+							return strconv.Itoa(n)
+						}
+						return ""
+					}),
 					group(func() string { return t("nav.systemGroup") }),
-					item(paneLogs, "logs", "nav.logs", nil),
-					item(paneSettings, "settings", "nav.settings", nil),
-					item(paneConfig, "config", "nav.config", nil),
 					item(paneGateway, "gateway", "nav.gateway", nil),
+					item(paneSettings, "settings", "nav.settings", nil),
 					core.View{StyleFunc: func() core.Style {
 						return core.Style{Height: core.Pt(1), Background: pal(cx).hair, Margin: core.Edges{Top: 10, Bottom: 10, Left: 8, Right: 8}}
 					}},

@@ -13,7 +13,7 @@ import (
 )
 
 // gatewayPane is importing the client.json the server issued, which says where
-// the gateway is, and then who is signed in to it.
+// the gateway is, who is signed in to it, and what the client runs for it.
 func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
 	return []core.Node{
@@ -22,6 +22,9 @@ func gatewayPane(cx *core.Scope, k *ctl) []core.Node {
 			return gatewayAccount(cx, k)
 		}},
 		bundleImport(cx, k),
+		core.Show{When: func() bool { return k.st().Session.Gateway.Configured }, Then: func(cx *core.Scope) core.Node {
+			return runningConfig(cx, k)
+		}},
 	}
 }
 
@@ -203,30 +206,34 @@ func bundleImport(cx *core.Scope, k *ctl) core.Node {
 		take(func() ([]byte, error) { return []byte(raw), nil })
 	}
 
+	return foldCard(cx, open, "bundle-toggle", func() string { return t("setup.title") }, func(cx *core.Scope) core.Node {
+		return column(10,
+			field{Value: text.Get, OnChange: text.Set, Multiline: true, Rows: 6, Mono: true, TestID: "bundle-text",
+				Placeholder: func() string { return t("setup.paste") }, Label: func() string { return t("setup.paste") }},
+			wrapRow(8,
+				act{TestID: "bundle-pick", Kind: btnPrimary, Text: func() string { return t("setup.pick") }, Disabled: importing.Get, OnPress: pick},
+				act{TestID: "bundle-import", Text: func() string { return t("setup.save") }, Disabled: importing.Get, OnPress: save},
+				noteView(cx, n),
+			),
+		)
+	})
+}
+
+// foldCard is a card that is a heading until it is opened.
+func foldCard(cx *core.Scope, open *core.Signal[bool], testID string, title func() string, body func(cx *core.Scope) core.Node) core.Node {
 	return card(cx, column(14,
 		core.View{
-			Role: core.RoleButton, TestID: "bundle-toggle", Focusable: func() bool { return true },
+			Role: core.RoleButton, TestID: testID, Focusable: func() bool { return true },
 			Expanded: open.Get,
 			OnPress:  func(core.PressEvent) { open.Set(!open.GetUntracked()) },
 			Style:    core.Style{Cursor: core.CursorPointer},
 			Children: []core.Node{cardTitle(cx, func() string {
-				mark := "▸ "
 				if open.Get() {
-					mark = "▾ "
+					return "▾ " + title()
 				}
-				return mark + t("setup.title")
+				return "▸ " + title()
 			})},
 		},
-		core.Show{When: open.Get, Then: func(cx *core.Scope) core.Node {
-			return column(10,
-				field{Value: text.Get, OnChange: text.Set, Multiline: true, Rows: 6, Mono: true, TestID: "bundle-text",
-					Placeholder: func() string { return t("setup.paste") }, Label: func() string { return t("setup.paste") }},
-				wrapRow(8,
-					act{TestID: "bundle-pick", Kind: btnPrimary, Text: func() string { return t("setup.pick") }, Disabled: importing.Get, OnPress: pick},
-					act{TestID: "bundle-import", Text: func() string { return t("setup.save") }, Disabled: importing.Get, OnPress: save},
-					noteView(cx, n),
-				),
-			)
-		}},
+		core.Show{When: open.Get, Then: body},
 	))
 }

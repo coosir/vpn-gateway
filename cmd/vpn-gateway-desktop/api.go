@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -115,13 +114,6 @@ func answerError(resp *http.Response) error {
 	return fmt.Errorf("the service answered %s", resp.Status)
 }
 
-// State is everything the interface shows at one moment.
-func (a *api) State(ctx context.Context) (ui.State, error) {
-	var st ui.State
-	err := a.do(ctx, http.MethodGet, "/api/state", nil, &st)
-	return st, err
-}
-
 // Watch follows the service's state as it changes, calling fn with each one,
 // until ctx ends or the stream breaks. The service sends the whole state
 // once on connecting and again whenever something in it changes, so fn
@@ -203,29 +195,6 @@ func (a *api) SetRules(ctx context.Context, rules []client.Rule) error {
 	return a.do(ctx, http.MethodPut, "/api/rules", rules, nil)
 }
 
-// What can be asked of one tunnel. The gateway takes these from an
-// administrator only.
-const (
-	tunnelStart     = "start"
-	tunnelStop      = "stop"
-	tunnelReconnect = "reconnect"
-)
-
-// Tunnel asks the gateway to start, stop or reconnect a tunnel.
-func (a *api) Tunnel(ctx context.Context, name, what string) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	return a.do(ctx, http.MethodPost, "/api/tunnels/"+url.PathEscape(name)+"/"+what, nil, nil)
-}
-
-// Logs is the end of a tunnel's log, tail lines of it.
-func (a *api) Logs(ctx context.Context, name string, tail int) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	raw, err := a.read(ctx, "/api/tunnels/"+url.PathEscape(name)+"/logs?tail="+strconv.Itoa(tail))
-	return string(raw), err
-}
-
 // GeneratedConfig is the configuration the routing engine is running, as
 // indented JSON.
 func (a *api) GeneratedConfig(ctx context.Context) (string, error) {
@@ -260,7 +229,8 @@ func (a *api) read(ctx context.Context, path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 }
 
-// SignIn signs in to the gateway its client.json is for. The service keeps the session it is given, not the password.
+// SignIn signs in to the gateway its client.json is for. The service keeps the
+// session it is given, not the password.
 func (a *api) SignIn(ctx context.Context, username, password string) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()

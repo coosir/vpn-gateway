@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -194,8 +193,7 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 						return t("bar.none")
 					}),
 					stat("home.statTunnels", func() string {
-						up, wanted := tunnelsUp(k.st())
-						return strconv.Itoa(up) + " / " + strconv.Itoa(wanted)
+						return tunnelCount(tunnelsUp(k.st().Tunnels))
 					}),
 				},
 			},

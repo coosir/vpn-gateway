@@ -47,8 +47,7 @@ Phases 0 to 2 are complete and verified end to end. What works today:
   client and is answered there
 - a tray and native window in Chinese and English for macOS (with background
   launchd helper service for TUN mode), Windows, and Linux: live tunnel state,
-  routing rules, derived ones included, with toggles, container logs, and login
-  prompts
+  routing rules, derived ones included, with toggles, and login prompts
 
 Not built yet: privilege separation on the client (it currently needs
 elevation itself, see below). The iNode image is built from H3C's own
@@ -67,10 +66,10 @@ make app          # and a macOS .app bundle around it
 
 Then open it. It takes no arguments: it installs the background service on
 first run, takes the bundle your server issued, and connects when told to.
-The tunnels, the rules that route into them, the logs, the settings and the
-gateway account are in the same window. Starting, stopping and reconnecting a
-tunnel, and reading its log, are for administrators. Rules are switched on and
-off there and written in `client.yaml`.
+The tunnels, the rules that route into them, the settings and the gateway
+account are in the same window. Rules are switched on and off there and written
+in `client.yaml`. It connects and nothing more: tunnels are started, stopped and
+reconnected, and their logs read, on the server's admin page.
 
 It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
 controls. nsgo loads the platform's libraries at run time, so it builds
@@ -149,8 +148,8 @@ lets several of these run at once.
 
 ### Dialling
 
-Tunnels wait to be told. Each one is connected and disconnected on its own
-from the client, and the decision survives a server restart.
+Tunnels wait to be told. Each one is started and stopped on its own on
+the server's admin page, and the decision survives a server restart.
 
 That is not a convenience. Every attempt is a full authentication against a
 corporate gateway, and enough failures in a row is what locks an account. A
@@ -193,7 +192,7 @@ given a session that lives in memory, and signs in again after a restart.
 opposite, for a server whose stopping should leave nothing connected.
 
 Rejected credentials stop it immediately, without using up the attempts. In
-every case a reconnect from the client starts it again, so a corrected
+every case a reconnect from the admin page starts it again, so a corrected
 password does not mean recreating anything.
 
 Pressing connect on something already connected does nothing, and a burst of

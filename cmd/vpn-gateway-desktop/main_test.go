@@ -44,7 +44,7 @@ func TestTranslatorFallsBackToEnglish(t *testing.T) {
 		t.Errorf("an unknown language should fall back to English, got %q", got)
 	}
 	zh := translator("zh")
-	if got := zh("status.up", 3, 4); got != "3/4 条隧道在线" {
+	if got := zh("status.up", "3/4"); got != "3/4 条隧道在线" {
 		t.Errorf("formatted string = %q", got)
 	}
 }
@@ -142,10 +142,6 @@ func TestMenuShowsTheServicesTunnels(t *testing.T) {
 		{Name: "lab", Up: false, Wanted: true},
 	}
 	snap := snapshotOf(st)
-	// Sorted, so the menu does not reorder itself between refreshes.
-	if len(snap.Tunnels) != 2 || snap.Tunnels[0].Name != "lab" {
-		t.Fatalf("tunnels = %+v", snap.Tunnels)
-	}
 	v := buildView(snap, translator("en"))
 	if !strings.Contains(v.Status, "1/2") {
 		t.Errorf("status = %q", v.Status)
@@ -213,9 +209,8 @@ func TestTheTrayIsLeftAloneWhenNothingHasChanged(t *testing.T) {
 	// whoever opened it, so the same state twice has to compare equal.
 	tr := translator("en")
 	snap := snapshot{
-		Phase:       client.PhaseConnected,
-		TunnelCount: 2,
-		Tunnels: []tunnelLine{
+		Phase: client.PhaseConnected,
+		Tunnels: []ui.TunnelView{
 			{Name: "a", Up: true, Wanted: true},
 			{Name: "b", Up: true, Wanted: true},
 		},
@@ -230,11 +225,10 @@ func TestConnectingIsSomethingTheTrayIsToldAbout(t *testing.T) {
 	// went on saying "not connected" after the client had connected, because
 	// nothing noticed the difference.
 	tr := translator("en")
-	idle := frameOf(snapshot{Phase: client.PhaseIdle, TunnelCount: 2}, tr)
+	idle := frameOf(snapshot{Phase: client.PhaseIdle}, tr)
 	up := frameOf(snapshot{
-		Phase:       client.PhaseConnected,
-		TunnelCount: 2,
-		Tunnels: []tunnelLine{
+		Phase: client.PhaseConnected,
+		Tunnels: []ui.TunnelView{
 			{Name: "a", Up: true, Wanted: true},
 			{Name: "b", Up: true, Wanted: true},
 		},
@@ -284,14 +278,14 @@ func TestATunnelGoingDownIsAChangeToShow(t *testing.T) {
 	tr := translator("en")
 	all := frameOf(snapshot{
 		Phase: client.PhaseConnected,
-		Tunnels: []tunnelLine{
+		Tunnels: []ui.TunnelView{
 			{Name: "a", Up: true, Wanted: true},
 			{Name: "b", Up: true, Wanted: true},
 		},
 	}, tr)
 	one := frameOf(snapshot{
 		Phase: client.PhaseConnected,
-		Tunnels: []tunnelLine{
+		Tunnels: []ui.TunnelView{
 			{Name: "a", Up: true, Wanted: true},
 			{Name: "b", Up: false, Wanted: true},
 		},
@@ -308,7 +302,7 @@ func TestATunnelNobodyAskedForIsNotATunnelThatIsDown(t *testing.T) {
 	tr := translator("en")
 	v := buildView(snapshot{
 		Phase: client.PhaseConnected,
-		Tunnels: []tunnelLine{
+		Tunnels: []ui.TunnelView{
 			{Name: "lan", Up: true, Wanted: true},
 			{Name: "hk", Up: true, Wanted: true},
 			{Name: "off-1", Wanted: false},
@@ -330,7 +324,7 @@ func TestATunnelThatWasAskedForAndIsDownStillShows(t *testing.T) {
 	tr := translator("en")
 	v := buildView(snapshot{
 		Phase: client.PhaseConnected,
-		Tunnels: []tunnelLine{
+		Tunnels: []ui.TunnelView{
 			{Name: "lan", Up: true, Wanted: true},
 			{Name: "hk", Up: false, Wanted: true},
 			{Name: "off", Wanted: false},
@@ -350,7 +344,7 @@ func TestConnectedWithNothingAskedForIsNotAFailure(t *testing.T) {
 	tr := translator("en")
 	v := buildView(snapshot{
 		Phase:   client.PhaseConnected,
-		Tunnels: []tunnelLine{{Name: "off-1"}, {Name: "off-2"}},
+		Tunnels: []ui.TunnelView{{Name: "off-1"}, {Name: "off-2"}},
 	}, tr)
 
 	if !v.Healthy {

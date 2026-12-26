@@ -52,8 +52,8 @@ type Controller interface {
 	Connect(ctx context.Context) error
 	Disconnect() error
 	Apply(ctx context.Context, cfg *client.Config) error
-	// SignIn signs in to the gateway at address, the one configured when it
-	// is empty, and SignOut ends that session.
+	// SignIn signs in to the gateway client.json names, and SignOut ends that
+	// session.
 	SignIn(ctx context.Context, username, password string) error
 	SignOut(ctx context.Context) error
 	// ChangePassword changes the signed-in user's password on the server.
@@ -94,7 +94,6 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/state", s.auth(s.getState))
 	mux.HandleFunc("GET /api/events", s.auth(s.streamEvents))
-	mux.HandleFunc("GET /api/rules", s.auth(s.getRules))
 	mux.HandleFunc("PUT /api/rules", s.auth(s.putRules))
 	mux.HandleFunc("POST /api/gateway/login", s.auth(s.postGatewayLogin))
 	mux.HandleFunc("POST /api/gateway/logout", s.auth(s.postGatewayLogout))
@@ -105,10 +104,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))
 	mux.HandleFunc("POST /api/disconnect", s.auth(s.postDisconnect))
 	mux.HandleFunc("GET /api/generated-config", s.auth(s.getGeneratedConfig))
-	mux.HandleFunc("GET /api/tunnels/{name}/logs", s.auth(s.getLogs))
-	mux.HandleFunc("POST /api/tunnels/{name}/start", s.auth(s.postTunnelStart))
-	mux.HandleFunc("POST /api/tunnels/{name}/stop", s.auth(s.postTunnelStop))
-	mux.HandleFunc("POST /api/tunnels/{name}/reconnect", s.auth(s.postReconnect))
 	mux.HandleFunc("POST /api/prompts/{id}", s.auth(s.postPromptAnswer))
 	mux.HandleFunc("DELETE /api/prompts/{id}", s.auth(s.deferPrompt))
 
@@ -134,12 +129,10 @@ type State struct {
 	Tunnels []TunnelView         `json:"tunnels"`
 	Prompts []PromptView         `json:"prompts"`
 	Client  ClientView           `json:"client"`
-	At      time.Time            `json:"at"`
 	// Rules are the explicit ones, then those derived from what the tunnels
 	// report.
 	Rules   []client.Rule `json:"rules"`
 	Version string        `json:"version"`
-	IsAdmin bool          `json:"is_admin"`
 }
 
 // TunnelView is one tunnel as the interface shows it.
@@ -175,8 +168,8 @@ type PromptView struct {
 	// interface cannot show; it tells the person where to point a viewer.
 	VNCPort int `json:"vnc_port,omitempty"`
 	// ExpiresAt is omitted when the gateway named no deadline. Sent as a zero
-	// time it is a real date in the year 1, which reads as a
-	// challenge that expired two thousand years ago and says so.
+	// time it is a real date in the year 1, which reads as a challenge that
+	// expired two thousand years ago.
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
 
@@ -206,9 +199,7 @@ func (s *Server) state() State {
 
 	var tunnels []client.TunnelState
 	views := []TunnelView{}
-	var isAdmin bool
 	if c := s.ctl.Client(); c != nil {
-		isAdmin = c.IsAdmin()
 		tunnels = c.Tunnels()
 		for _, t := range tunnels {
 			views = append(views, TunnelView{
@@ -225,7 +216,6 @@ func (s *Server) state() State {
 		Prompts: s.prompts.pending(),
 		Rules:   allRules(cfg, tunnels),
 		Version: version.Full(),
-		IsAdmin: isAdmin,
 		Client: ClientView{
 			TUN:                  cfg.TUN.Enabled,
 			TUNStack:             cfg.TUN.Stack,
@@ -241,7 +231,6 @@ func (s *Server) state() State {
 			AutoDomains:          cfg.AutoDomains,
 			DNSDefault:           cfg.DNS.Default,
 		},
-		At: time.Now(),
 	}
 }
 
@@ -259,13 +248,13 @@ func (s *Server) getState(w http.ResponseWriter, r *http.Request) {
 // show has moved.
 const stateWatchInterval = time.Second
 
-// fingerprint is everything about the state that can change without this page
+// fingerprint is everything about the state that can change without this window
 // being what changed it.
 //
-// The page was once told only about challenges, on the assumption that it was
+// The window was once told only about challenges, on the assumption that it was
 // the only thing that could act. It is not. A tray menu connects and
 // disconnects, a tunnel goes down on its own, a second window edits the
-// settings -- and none of that reached a page that was waiting to be told, so
+// settings -- and none of that reached a window that was waiting to be told, so
 // it went on showing what was true when somebody last clicked something. That
 // is how a menu bar and the window in front of it came to disagree about
 // whether the client was even connected.
@@ -275,7 +264,7 @@ const stateWatchInterval = time.Second
 func (s *Server) fingerprint() string {
 	var b strings.Builder
 	st := s.ctl.Status()
-	fmt.Fprintf(&b, "%s|%d|%s|%d|%d|%t|%s|", st.Phase, st.Since.UnixNano(), st.LastError, st.TunnelCount, st.Rev,
+	fmt.Fprintf(&b, "%s|%d|%s|%d|%t|%s|", st.Phase, st.Since.UnixNano(), st.LastError, st.Rev,
 		st.Gateway.SignedIn, st.Gateway.Username)
 
 	if c := s.ctl.Client(); c != nil {
@@ -368,10 +357,6 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) getRules(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.state().Rules)
-}
-
 // putRules validates, applies and only then saves.
 //
 // Saving first would leave a file on disk that the running client rejected,
@@ -429,8 +414,6 @@ type Settings struct {
 	OnFailure   *string             `json:"on_failure,omitempty"`
 	AutoRoutes  *bool               `json:"auto_routes,omitempty"`
 	AutoDomains *bool               `json:"auto_domains,omitempty"`
-	Username    *string             `json:"username,omitempty"`
-	Password    *string             `json:"password,omitempty"`
 }
 
 // tunPatch changes only the TUN settings it names. Replacing the whole block,
@@ -541,14 +524,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// A window from before there was a sign-in sends the username and password
-	// it was given as settings. They are used the way they are now: once.
-	if in.Username != nil && in.Password != nil && *in.Username != "" && *in.Password != "" {
-		if err := s.ctl.SignIn(r.Context(), *in.Username, *in.Password); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	}
 	writeJSON(w, http.StatusOK, s.state())
 }
 
@@ -644,90 +619,6 @@ func (s *Server) getGeneratedConfig(w http.ResponseWriter, r *http.Request) {
 	w.Write(raw)
 }
 
-func (s *Server) getLogs(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	tail := 200
-	if v := r.URL.Query().Get("tail"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 2000 {
-			tail = n
-		}
-	}
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "not connected to the gateway")
-		return
-	}
-	body, err := api.Logs(r.Context(), name, tail)
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(body))
-}
-
-// postTunnelStart asks the server to dial one tunnel. Tunnels wait to be
-// asked: every attempt authenticates against a corporate gateway, and dialling
-// on a schedule of our own can lock an account while nobody is watching.
-func (s *Server) postTunnelStart(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "not connected to the gateway")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to start tunnels")
-		return
-	}
-	if err := api.StartTunnel(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-func (s *Server) postTunnelStop(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "not connected to the gateway")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to stop tunnels")
-		return
-	}
-	if err := api.StopTunnel(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-func (s *Server) postReconnect(w http.ResponseWriter, r *http.Request) {
-	api := s.gatewayAPI()
-	if api == nil {
-		writeErr(w, http.StatusConflict, "not connected to the gateway")
-		return
-	}
-	if !api.IsAdmin {
-		writeErr(w, http.StatusForbidden, "administrator privileges required to reconnect tunnels")
-		return
-	}
-	if err := api.Reconnect(r.Context(), r.PathValue("name")); err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusAccepted)
-}
-
-// gatewayAPI is the connected gateway's control API, or nil.
-func (s *Server) gatewayAPI() *client.API {
-	if c := s.ctl.Client(); c != nil {
-		return c.API()
-	}
-	return nil
-}
-
 func (s *Server) postPromptAnswer(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Value string `json:"value"`
@@ -752,40 +643,6 @@ func (s *Server) deferPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// NewToken generates an interface token. An application that keeps its own
-// port also keeps its own token, generated per run: there is nothing else to
-// hand it to.
-func NewToken() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(raw), nil
-}
-
-// ServeOn serves the interface on a listener the caller already opened, so
-// the port can be chosen by the system and read back before anything is told
-// where to look.
-func ServeOn(ln net.Listener, h http.Handler, log *slog.Logger) error {
-	host, _, err := net.SplitHostPort(ln.Addr().String())
-	if err != nil {
-		return err
-	}
-	// Anything reachable from the network would let a stranger reroute this
-	// machine's traffic.
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("the interface must listen on loopback, got %q", host)
-	}
-
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("the interface stopped serving", "error", err)
-		}
-	}()
-	return nil
 }
 
 // Serve runs the interface until ctx is cancelled, and returns the address it
@@ -822,7 +679,8 @@ func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) (
 }
 
 // WriteLink records the interface's address and token, as one link, so the
-// desktop application can find it. The file is written 0600: whoever can read it can drive the interface.
+// desktop application can find it. The file is written 0600: whoever can read
+// it can drive the interface.
 func WriteLink(path, addr, token, owner string) error {
 	dir := filepath.Dir(path)
 	_, dirExisted := os.Stat(dir)
