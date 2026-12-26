@@ -8,8 +8,7 @@
 // has to be asked for in the interface: it opens on a setup screen, takes the
 // bundle the server produced, and connects when told to.
 //
-// It is drawn with nsgo, in native controls. The one web view is the single
-// sign-on window.
+// It is drawn with nsgo, in native controls.
 // It is behind a build tag so that a headless server, which needs none of
 // that, builds everything else without it.
 //

@@ -9,7 +9,12 @@ import (
 	"sync/atomic"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 )
+
+// Without a word on which languages the application has, nsgo says everything
+// of its own in English.
+func init() { i18n.SetApp(i18n.NewCatalog("zh-Hans", "en")) }
 
 // uiPrefs are the window's language and theme: chosen from its bar, followed
 // by the window and the tray as they change, and kept beside the
@@ -19,7 +24,7 @@ type uiPrefs struct {
 	theme *core.Signal[string]
 	path  string
 	// shown is the language, for what reads it off the graph goroutine:
-	// the tray's menu as it opens, and the sign-on windows.
+	// the tray's menu as it opens.
 	shown atomic.Value
 }
 
@@ -57,7 +62,17 @@ func newUIPrefs(cx *core.Scope, path, explicitLang string) *uiPrefs {
 	u := &uiPrefs{lang: core.NewSignal(cx, lang), theme: core.NewSignal(cx, theme), path: path}
 	u.shown.Store(lang)
 	cx.SetAppearance(appearanceOf(theme))
+	cx.SetLocale(localeOf(lang))
 	return u
+}
+
+// localeOf has what nsgo says itself, such as the offer of an update, be in
+// the window's language rather than the system's.
+func localeOf(lang string) string {
+	if lang == "en" {
+		return "en"
+	}
+	return "zh-Hans"
 }
 
 // t is the translator in the language showing. Text that calls it follows a
@@ -79,6 +94,7 @@ func (u *uiPrefs) toggleLang(cx *core.Scope) {
 	}
 	u.lang.Set(next)
 	u.shown.Store(next)
+	cx.SetLocale(localeOf(next))
 	u.save()
 }
 

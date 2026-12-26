@@ -34,6 +34,10 @@ const (
 func run(configPath, lang string) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
+	if err := configureUpdates(); err != nil {
+		log.Error("could not set up updates", "error", err)
+	}
+
 	var stop func()
 	// A menu bar tool: no Dock icon until a window shows.
 	nsgo.Run(func(app *core.Scope) {

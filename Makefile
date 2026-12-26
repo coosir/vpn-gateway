@@ -8,7 +8,7 @@ DIST_OS   ?= linux
 DIST_ARCH ?= amd64
 DIST      := dist/$(DIST_OS)-$(DIST_ARCH)
 
-.PHONY: all build test vet check check-desktop clean dist desktop app images push builder image-inode push-inode image-inode-base push-inode-base mirror-inode-base image-forticlient push-forticlient fetch-forticlient image-forticlient-base push-forticlient-base
+.PHONY: all build test vet check check-desktop clean dist windows release desktop app images push builder image-inode push-inode image-inode-base push-inode-base mirror-inode-base image-forticlient push-forticlient fetch-forticlient image-forticlient-base push-forticlient-base
 
 all: build
 
@@ -74,9 +74,9 @@ NSGO_FLAGS  := -X $(NSGO).appID=org.vpn-gateway.desktop -X $(NSGO).appName=vpn-g
 
 # The parts of nsgo the window does not use, left out of it. `nsgo build` adds
 # these after looking for uses of each in the app; the ordinary go build has to
-# be told. Using one of them -- a shader, a Tailwind class, nsgo's updater --
+# be told. Using one of them -- a shader, a Tailwind class, a web view --
 # means taking its tag out here first. The tests are run with them too.
-NSGO_TRIM := nsgo_noupdates nsgo_noselectionformat nsgo_notailwind nsgo_nocustomcursor \
+NSGO_TRIM := nsgo_noselectionformat nsgo_notailwind nsgo_nocustomcursor \
 	nsgo_noshader nsgo_noscancode nsgo_noauthsession nsgo_nospeak nsgo_nowebview
 
 # The tray and window. nsgo draws natively and loads the platform's libraries
@@ -138,6 +138,36 @@ windows:
 		$(GO) build -tags "desktop packed with_gvisor nsgo_release $(NSGO_TRIM)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS) -H=windowsgui" \
 		-o dist/windows-amd64/vpn-gateway-desktop.exe ./cmd/vpn-gateway-desktop
 	@echo "built dist/windows-amd64/vpn-gateway-desktop.exe (carries vpn-gateway.exe) and vpn-gateway.exe"
+
+# What the application updates itself from: `make release` builds Windows and
+# leaves the two files to put at UPDATE_URL in a directory of the build's own,
+# dist/release/<build>/. The executable goes up first and nsgo-update.yaml
+# last. NOTES names a Markdown file saying what changed. The signing key is
+# kept out of the repository; losing it means every installed copy has to be
+# replaced by hand.
+UPDATE_URL  := $(shell sed -n 's|.*updateFeed = "\(.*\)/nsgo-update.yaml"|\1|p' cmd/vpn-gateway-desktop/updates.go)
+UPDATE_PUB  := $(shell sed -n 's|.*updateKey  = "\(.*\)"|\1|p' cmd/vpn-gateway-desktop/updates.go)
+UPDATE_KEY  ?= $(HOME)/.config/vpn-gateway-release/update.key
+VERSION     := $(shell sed -n 's/^\s*Version = "\(.*\)"/\1/p' internal/version/version.go)
+BUILD       := $(shell sed -n 's/^\s*Build = "\(.*\)"/\1/p' internal/version/version.go)
+RELEASE_DIR := dist/release/$(BUILD)
+RELEASE_EXE := vpn-gateway-desktop-$(VERSION)-$(BUILD).exe
+NOTES       ?=
+
+release: windows
+	@test -s "$(UPDATE_KEY)" || { echo "no signing key at $(UPDATE_KEY); set UPDATE_KEY" >&2; exit 1; }
+	@mkdir -p $(RELEASE_DIR)
+	cp dist/windows-amd64/vpn-gateway-desktop.exe $(RELEASE_DIR)/$(RELEASE_EXE)
+	@NSGO_UPDATES_KEY="$$(cat "$(UPDATE_KEY)")" \
+		$(GO) run github.com/nsgo-dev/nsgo/cmd/nsgo@$$($(GO) list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo) \
+		sign updates -o $(RELEASE_DIR)/nsgo-update.yaml -name vpn-gateway \
+		-version "$(VERSION) build($(BUILD))" -build-number $(BUILD) -page "$(UPDATE_URL)/$(RELEASE_EXE)" \
+		$(if $(NOTES),-release-notes "$(NOTES)") windows_x64:exe=$(RELEASE_DIR)/$(RELEASE_EXE)
+	@# Signed with another key, the installed copies would refuse it.
+	@id=$$(printf %s '$(UPDATE_PUB)' | base64 -d | sha256sum | cut -c1-16); \
+		grep -Eq "key: \"?$$id" $(RELEASE_DIR)/nsgo-update.yaml || \
+		{ echo "$(UPDATE_KEY) is not the key the application trusts; do not upload this" >&2; exit 1; }
+	@echo "upload from $(RELEASE_DIR)/ to $(UPDATE_URL)/: $(RELEASE_EXE) first, then nsgo-update.yaml"
 
 # --- images ---------------------------------------------------------------
 #

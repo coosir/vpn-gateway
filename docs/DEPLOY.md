@@ -487,6 +487,36 @@ settings page can also pin the outbound adapter to the real Ethernet or Wi-Fi
 one, so another program's virtual adapter cannot take the client's own
 connections.
 
+### Publishing a new version of the client
+
+On Windows the application looks once a day, as its window comes up, for a
+newer version at the address in `cmd/vpn-gateway-desktop/updates.go`, and
+settings has a button that looks at once. It says what it found and waits:
+nothing is downloaded until somebody presses 更新. It then checks the download
+against the signature, puts it in its own place and restarts. The tunnels stay
+up meanwhile; the background service is brought to the same version afterwards
+with the usual 更新后台服务, which asks for an administrator.
+
+```sh
+make release                      # or: make release NOTES=notes.md
+```
+
+builds Windows and leaves two files in `dist/release/<build>/`. Upload the
+executable first and `nsgo-update.yaml` last, over the one already there: the
+manifest is what announces the version, so everything it names has to be in
+place by then. Any static HTTPS server will do. Keep `nsgo-update.yaml` from
+being cached for long, and older executables can be deleted once nobody is
+downloading them.
+
+The manifest is signed with a key kept out of the repository, at
+`~/.config/vpn-gateway-release/update.key` unless `UPDATE_KEY` names another.
+Back it up. An installed copy accepts nothing signed with any other key, so
+losing it means handing the next version to everybody by hand, as is the case
+for every copy from before build 0104, which cannot update itself.
+
+A copy in a directory its user cannot write to, such as `Program Files`, is
+not replaced; it opens the download instead.
+
 ## 6. Add a real VPN
 
 Now that the path is proven, add the gateway.

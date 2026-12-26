@@ -154,6 +154,7 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 	return []core.Node{
 		paneHeader(cx, func() string { return t("settings.title") }, func() string { return t("settings.sub") }),
 		serviceCard(cx, k),
+		updateCard(cx, k),
 		formField(cx, func() string { return t("settings.ingress") }, nil,
 			core.View{Style: core.Style{Display: core.DisplayGrid, GridTemplateColumns: "1fr 1fr", Gap: 10}, Children: []core.Node{
 				ingressCard(true, "settings.tun", "settings.tun.b", "settings-tun"),
