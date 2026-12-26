@@ -489,7 +489,7 @@ connections.
 
 ### Publishing a new version of the client
 
-On Windows the application looks once a day, as its window comes up, for a
+On Windows and macOS the application looks once a day, as its window comes up, for a
 newer version at the address in `cmd/vpn-gateway-desktop/updates.go`. 检查更新
 beside the version in the window, in the settings and in the tray's menu looks
 at once. It says what it found and waits:
@@ -502,8 +502,11 @@ with the usual 更新后台服务, which asks for an administrator.
 make release                      # or: make release NOTES=notes.md
 ```
 
-builds Windows and leaves two files in `dist/release/<build>/`. Upload the
-executable first and `nsgo-update.yaml` last, over the one already there: the
+builds Windows and leaves two files in `dist/release/<build>/`. To publish for
+macOS as well, run `make app` on a Mac first, from the same commit: it leaves a
+signed zip in that directory, which `make release` adds to the manifest. Without
+one, Macs are told they are up to date. Upload the executable and any zip first
+and `nsgo-update.yaml` last, over the one already there: the
 manifest is what announces the version, so everything it names has to be in
 place by then. Any static HTTPS server will do. Keep `nsgo-update.yaml` from
 being cached for long, and older executables can be deleted once nobody is
@@ -513,10 +516,14 @@ The manifest is signed with a key kept out of the repository, at
 `~/.config/vpn-gateway-release/update.key` unless `UPDATE_KEY` names another.
 Back it up. An installed copy accepts nothing signed with any other key, so
 losing it means handing the next version to everybody by hand, as is the case
-for every copy from before build 0104, which cannot update itself.
+for every Windows copy from before build 0104 and every macOS one from before
+0107, which cannot update themselves.
 
 A copy in a directory its user cannot write to, such as `Program Files`, is
-not replaced; it opens the download instead.
+not replaced; it opens the download instead. So does a macOS copy still running
+from where it was downloaded: move it to Applications first. `make app` signs ad
+hoc unless `SIGN_ID` names a certificate, and an ad hoc copy that came through a
+browser has to be allowed once in System Settings.
 
 ## 6. Add a real VPN
 

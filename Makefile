@@ -68,8 +68,8 @@ DESKTOP_ENV := MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) \
 # a shipped build rather than a development one.
 NSGO        := github.com/nsgo-dev/nsgo/core
 NSGO_FLAGS  := -X $(NSGO).appID=org.vpn-gateway.desktop -X $(NSGO).appName=vpn-gateway \
-	-X $(NSGO).appVersion=$(shell sed -n 's/^\s*Version = "\(.*\)"/\1/p' internal/version/version.go) \
-	-X $(NSGO).appBuild=$(shell sed -n 's/^\s*Build = "\(.*\)"/\1/p' internal/version/version.go) \
+	-X $(NSGO).appVersion=$(shell sed -n 's/^[[:space:]]*Version = "\(.*\)"/\1/p' internal/version/version.go) \
+	-X $(NSGO).appBuild=$(shell sed -n 's/^[[:space:]]*Build = "\(.*\)"/\1/p' internal/version/version.go) \
 	-X $(NSGO).appRelease=1
 
 # The parts of nsgo the window does not use, left out of it. `nsgo build` adds
@@ -98,6 +98,14 @@ desktop:
 #
 # It is a host artifact, so it does not live under the cross-compilation
 # directory.
+#
+# An installed copy updates itself only to a bundle that names a newer build
+# and whose signature verifies, so the plist is given this one's and the bundle
+# is signed. SIGN_ID is the certificate, "-" for none (ad hoc). The zip is what
+# `make release` publishes.
+SIGN_ID ?= -
+MAC_ARCH = $(if $(filter arm64,$(shell $(GO) env GOARCH)),arm64,x64)
+MAC_ZIP  = $(RELEASE_DIR)/vpn-gateway-$(VERSION)-$(BUILD)-macos-$(1).zip
 APPDIR := dist/$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH)
 APP    := $(APPDIR)/vpn-gateway.app
 
@@ -105,13 +113,20 @@ app: desktop
 	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN)/vpn-gateway ./cmd/vpn-gateway
 	@rm -rf "$(APP)" "$(APPDIR)/icon.iconset"
 	@mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
-	cp packaging/macos/Info.plist "$(APP)/Contents/Info.plist"
+	@test -n "$(BUILD)" || { echo "no build number in internal/version/version.go" >&2; exit 1; }
+	sed -e 's/@VERSION@/$(VERSION:v%=%)/' -e 's/@BUILD@/$(BUILD)/' packaging/macos/Info.plist > "$(APP)/Contents/Info.plist"
 	cp $(BIN)/vpn-gateway-desktop "$(APP)/Contents/MacOS/vpn-gateway-desktop"
 	cp $(BIN)/vpn-gateway "$(APP)/Contents/MacOS/vpn-gateway"
 	$(BIN)/vpn-gateway-desktop -write-iconset "$(APPDIR)/icon.iconset"
 	iconutil -c icns "$(APPDIR)/icon.iconset" -o "$(APP)/Contents/Resources/icon.icns"
 	@rm -rf "$(APPDIR)/icon.iconset"
-	@echo "built $(APP)"
+	xattr -cr "$(APP)"
+	codesign --force --sign "$(SIGN_ID)" "$(APP)/Contents/MacOS/vpn-gateway"
+	codesign --force --sign "$(SIGN_ID)" "$(APP)"
+	codesign --verify --deep --strict "$(APP)"
+	@mkdir -p $(RELEASE_DIR)
+	ditto -c -k --norsrc --keepParent "$(APP)" $(call MAC_ZIP,$(MAC_ARCH))
+	@echo "built $(APP) and $(call MAC_ZIP,$(MAC_ARCH))"
 
 # Build the Windows application and the client it installs as its service.
 #
@@ -142,14 +157,15 @@ windows:
 # What the application updates itself from: `make release` builds Windows and
 # leaves the two files to put at UPDATE_URL in a directory of the build's own,
 # dist/release/<build>/. The executable goes up first and nsgo-update.yaml
-# last. NOTES names a Markdown file saying what changed. The signing key is
+# last. The zips `make app` left there for the same build, on a Mac, are
+# published with it. NOTES names a Markdown file saying what changed. The key is
 # kept out of the repository; losing it means every installed copy has to be
 # replaced by hand.
 UPDATE_URL  := $(shell sed -n 's|.*updateFeed = "\(.*\)/nsgo-update.yaml"|\1|p' cmd/vpn-gateway-desktop/updates.go)
 UPDATE_PUB  := $(shell sed -n 's|.*updateKey  = "\(.*\)"|\1|p' cmd/vpn-gateway-desktop/updates.go)
 UPDATE_KEY  ?= $(HOME)/.config/vpn-gateway-release/update.key
-VERSION     := $(shell sed -n 's/^\s*Version = "\(.*\)"/\1/p' internal/version/version.go)
-BUILD       := $(shell sed -n 's/^\s*Build = "\(.*\)"/\1/p' internal/version/version.go)
+VERSION     := $(shell sed -n 's/^[[:space:]]*Version = "\(.*\)"/\1/p' internal/version/version.go)
+BUILD       := $(shell sed -n 's/^[[:space:]]*Build = "\(.*\)"/\1/p' internal/version/version.go)
 RELEASE_DIR := dist/release/$(BUILD)
 RELEASE_EXE := vpn-gateway-desktop-$(VERSION)-$(BUILD).exe
 NOTES       ?=
@@ -158,16 +174,19 @@ release: windows
 	@test -s "$(UPDATE_KEY)" || { echo "no signing key at $(UPDATE_KEY); set UPDATE_KEY" >&2; exit 1; }
 	@mkdir -p $(RELEASE_DIR)
 	cp dist/windows-amd64/vpn-gateway-desktop.exe $(RELEASE_DIR)/$(RELEASE_EXE)
-	@NSGO_UPDATES_KEY="$$(cat "$(UPDATE_KEY)")" \
+	@set -e; mac=; \
+	if [ -f $(call MAC_ZIP,x64) ]; then mac="$$mac macos_x64:zip=$(call MAC_ZIP,x64)"; fi; \
+	if [ -f $(call MAC_ZIP,arm64) ]; then mac="$$mac macos_arm64:zip=$(call MAC_ZIP,arm64)"; fi; \
+	NSGO_UPDATES_KEY="$$(cat "$(UPDATE_KEY)")" \
 		$(GO) run github.com/nsgo-dev/nsgo/cmd/nsgo@$$($(GO) list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo) \
 		sign updates -o $(RELEASE_DIR)/nsgo-update.yaml -name vpn-gateway \
-		-version "$(VERSION) build($(BUILD))" -build-number $(BUILD) -page "$(UPDATE_URL)/$(RELEASE_EXE)" \
-		$(if $(NOTES),-release-notes "$(NOTES)") windows_x64:exe=$(RELEASE_DIR)/$(RELEASE_EXE)
+		-version "$(VERSION) build($(BUILD))" -build-number $(BUILD) \
+		$(if $(NOTES),-release-notes "$(NOTES)") windows_x64:exe=$(RELEASE_DIR)/$(RELEASE_EXE) $$mac
 	@# Signed with another key, the installed copies would refuse it.
 	@id=$$(printf %s '$(UPDATE_PUB)' | base64 -d | sha256sum | cut -c1-16); \
 		grep -Eq "key: \"?$$id" $(RELEASE_DIR)/nsgo-update.yaml || \
 		{ echo "$(UPDATE_KEY) is not the key the application trusts; do not upload this" >&2; exit 1; }
-	@echo "upload from $(RELEASE_DIR)/ to $(UPDATE_URL)/: $(RELEASE_EXE) first, then nsgo-update.yaml"
+	@echo "upload from $(RELEASE_DIR)/ to $(UPDATE_URL)/: $(notdir $(RELEASE_EXE) $(wildcard $(RELEASE_DIR)/*.zip)) first, then nsgo-update.yaml"
 
 # --- images ---------------------------------------------------------------
 #

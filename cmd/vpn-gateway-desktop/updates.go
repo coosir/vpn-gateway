@@ -35,8 +35,7 @@ func updateConfig() updater.Config {
 	}
 }
 
-// configureUpdates is for Windows alone, the one system releases are
-// published for.
+// configureUpdates is for the systems releases are published for.
 func configureUpdates() error {
 	if !updatesPublished {
 		return nil
@@ -44,7 +43,7 @@ func configureUpdates() error {
 	return updater.Configure(updateConfig())
 }
 
-const updatesPublished = runtime.GOOS == "windows"
+const updatesPublished = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 
 // updatesItself reports whether this copy can look for a newer version.
 func updatesItself(cx *core.Scope) bool {
