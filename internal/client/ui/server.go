@@ -3,9 +3,9 @@
 // the window is the application's own.
 //
 // It listens on loopback only and requires a token. Loopback alone is not
-// enough: this interface can reroute traffic, read tunnel state and answer
-// authentication prompts, so any other process on the machine must not be
-// able to drive it just by connecting.
+// enough: this interface can reroute traffic and read tunnel state, so
+// any other process on the machine must not be able to drive it just by
+// connecting.
 package ui
 
 import (
@@ -24,7 +24,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -66,10 +65,6 @@ type Server struct {
 	configPath string
 	token      string
 	log        *slog.Logger
-
-	// prompts receives challenges the interface should show, and returns the
-	// answers a person gives it.
-	prompts *promptQueue
 }
 
 // New builds the interface server. configPath is where rule changes are
@@ -80,13 +75,8 @@ func New(ctl Controller, configPath, token string, log *slog.Logger) *Server {
 		configPath: configPath,
 		token:      token,
 		log:        log,
-		prompts:    newPromptQueue(),
 	}
 }
-
-// Prompter returns the client.Prompter that routes challenges to the
-// interface instead of a terminal.
-func (s *Server) Prompter() client.Prompter { return s.prompts }
 
 // Handler returns the routed handler.
 func (s *Server) Handler() http.Handler {
@@ -104,8 +94,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))
 	mux.HandleFunc("POST /api/disconnect", s.auth(s.postDisconnect))
 	mux.HandleFunc("GET /api/generated-config", s.auth(s.getGeneratedConfig))
-	mux.HandleFunc("POST /api/prompts/{id}", s.auth(s.postPromptAnswer))
-	mux.HandleFunc("DELETE /api/prompts/{id}", s.auth(s.deferPrompt))
 
 	return mux
 }
@@ -127,7 +115,6 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 type State struct {
 	Session client.SessionStatus `json:"session"`
 	Tunnels []TunnelView         `json:"tunnels"`
-	Prompts []PromptView         `json:"prompts"`
 	Client  ClientView           `json:"client"`
 	// Rules are the explicit ones, then those derived from what the tunnels
 	// report.
@@ -142,35 +129,14 @@ type TunnelView struct {
 	// Wanted is whether this tunnel has been asked to dial. One that has not
 	// is stopped on purpose, and the interface says so rather than showing it
 	// as a failure.
-	Wanted        bool     `json:"wanted"`
+	Wanted bool `json:"wanted"`
+	// AuthRequired is a tunnel waiting for a code or a sign-on, which an
+	// administrator gives it on the server's admin page.
+	AuthRequired  bool     `json:"auth_required"`
 	Routes        []string `json:"routes"`
 	DNS           []string `json:"dns"`
 	SearchDomains []string `json:"search_domains"`
 	UDP           bool     `json:"udp"`
-}
-
-// PromptView is a challenge waiting for an answer.
-type PromptView struct {
-	ID     string `json:"id"`
-	Tunnel string `json:"tunnel"`
-	Type   string `json:"type"`
-	Prompt string `json:"prompt"`
-	URL    string `json:"url,omitempty"`
-	// FinalURL and CookieName describe a sign-on that ends in a cookie
-	// rather than in an address somebody can read off a browser. When
-	// CookieName is set the answer is a value only the browser holds, so the
-	// site has to be shown in a view the application can read it out of --
-	// see the sign-on window in the desktop client.
-	FinalURL   string `json:"final_url,omitempty"`
-	CookieName string `json:"cookie_name,omitempty"`
-	Image      string `json:"image_b64,omitempty"`
-	// VNCPort is set when the tunnel needs a graphical login, which this
-	// interface cannot show; it tells the person where to point a viewer.
-	VNCPort int `json:"vnc_port,omitempty"`
-	// ExpiresAt is omitted when the gateway named no deadline. Sent as a zero
-	// time it is a real date in the year 1, which reads as a challenge that
-	// expired two thousand years ago.
-	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
 
 // ClientView describes how traffic enters and what happens when a tunnel is
@@ -203,7 +169,7 @@ func (s *Server) state() State {
 		tunnels = c.Tunnels()
 		for _, t := range tunnels {
 			views = append(views, TunnelView{
-				Name: t.Name, Up: t.Up, Wanted: t.Wanted,
+				Name: t.Name, Up: t.Up, Wanted: t.Wanted, AuthRequired: t.AuthRequired,
 				Routes: t.Routes, DNS: t.DNS,
 				SearchDomains: t.SearchDomains, UDP: t.UDP,
 			})
@@ -213,7 +179,6 @@ func (s *Server) state() State {
 	return State{
 		Session: s.ctl.Status(),
 		Tunnels: views,
-		Prompts: s.prompts.pending(),
 		Rules:   allRules(cfg, tunnels),
 		Version: version.Full(),
 		Client: ClientView{
@@ -251,8 +216,8 @@ const stateWatchInterval = time.Second
 // fingerprint is everything about the state that can change without this window
 // being what changed it.
 //
-// The window was once told only about challenges, on the assumption that it was
-// the only thing that could act. It is not. A tray menu connects and
+// The window was once told little, on the assumption that it was the only thing
+// that could act. It is not. A tray menu connects and
 // disconnects, a tunnel goes down on its own, a second window edits the
 // settings -- and none of that reached a window that was waiting to be told, so
 // it went on showing what was true when somebody last clicked something. That
@@ -270,20 +235,10 @@ func (s *Server) fingerprint() string {
 	if c := s.ctl.Client(); c != nil {
 		// Already in name order, so this is stable between calls.
 		for _, t := range c.Tunnels() {
-			fmt.Fprintf(&b, "%s,%t,%t,%d,%s;",
-				t.Name, t.Up, t.Wanted, len(t.Routes), strings.Join(t.DNS, "+"))
+			fmt.Fprintf(&b, "%s,%t,%t,%t,%d,%s;",
+				t.Name, t.Up, t.Wanted, t.AuthRequired, len(t.Routes), strings.Join(t.DNS, "+"))
 		}
 	}
-	b.WriteByte('|')
-
-	// Pending prompts come out of a map, so they have to be put in an order
-	// of their own or the fingerprint would change while nothing had.
-	ids := make([]string, 0, 4)
-	for _, p := range s.prompts.pending() {
-		ids = append(ids, p.ID)
-	}
-	sort.Strings(ids)
-	b.WriteString(strings.Join(ids, ";"))
 	return b.String()
 }
 
@@ -308,8 +263,6 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	changes := s.prompts.subscribe()
-	defer s.prompts.unsubscribe(changes)
 
 	// Taken before the send below rather than after: a change landing in
 	// between is then sent again on the next tick, which costs one redundant
@@ -329,13 +282,6 @@ func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-changes:
-			// A challenge appearing or being answered must show at once; a
-			// person has a minute or two to type a code.
-			last = s.fingerprint()
-			if !send() {
-				return
-			}
 		case <-watch.C:
 			now := s.fingerprint()
 			if now == last {
@@ -617,32 +563,6 @@ func (s *Server) getGeneratedConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(raw)
-}
-
-func (s *Server) postPromptAnswer(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Value string `json:"value"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-		writeErr(w, http.StatusBadRequest, "malformed answer: "+err.Error())
-		return
-	}
-	if err := s.prompts.answer(r.PathValue("id"), body.Value); err != nil {
-		writeErr(w, http.StatusConflict, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// deferPrompt puts a question aside. It is what "later" means: the box goes
-// away and is not raised again by itself. A different question from the same
-// tunnel still reaches the person.
-func (s *Server) deferPrompt(w http.ResponseWriter, r *http.Request) {
-	if err := s.prompts.defer_(r.PathValue("id")); err != nil {
-		writeErr(w, http.StatusConflict, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // Serve runs the interface until ctx is cancelled, and returns the address it

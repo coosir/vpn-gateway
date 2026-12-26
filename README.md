@@ -43,11 +43,11 @@ Phases 0 to 2 are complete and verified end to end. What works today:
   custom and auto-derived routing rules by domain, IP and process with
   enable/disable toggles, per-tunnel DNS, and failover
 - interactive login: a gateway asking for an SMS code, a TOTP token, a
-  captcha or a single sign-on address raises a challenge that reaches the
-  client and is answered there
+  captcha or a single sign-on address raises a challenge that is answered on
+  the server's admin page
 - a tray and native window in Chinese and English for macOS (with background
   launchd helper service for TUN mode), Windows, and Linux: live tunnel state,
-  routing rules, derived ones included, with toggles, and login prompts
+  and routing rules, derived ones included, with toggles
 
 Not built yet: privilege separation on the client (it currently needs
 elevation itself, see below). The iNode image is built from H3C's own
@@ -69,14 +69,14 @@ first run, takes the bundle your server issued, and connects when told to.
 The tunnels, the rules that route into them, the settings and the gateway
 account are in the same window. Rules are switched on and off there and written
 in `client.yaml`. It connects and nothing more: tunnels are started, stopped and
-reconnected, and their logs read, on the server's admin page.
+reconnected, their gateways' questions answered -- a code, a captcha, a
+sign-on -- and their logs read on the server's admin page. A tunnel waiting for
+an answer is only marked as such here.
 
 It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
 controls. nsgo loads the platform's libraries at run time, so it builds
 without CGO or anything installed, and `make windows` cross-compiles from
-anywhere. It needs Go 1.27.5 or later. The one web view left is the
-single sign-on window, which has to read the cookie the identity provider
-sets (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux).
+anywhere. It needs Go 1.27.5 or later. There is no web view in it.
 
 The network itself is run by a background service, not by the application.
 The first time it opens, the application asks to install that service, with
@@ -86,8 +86,8 @@ leaves the connection exactly as it was.
 
 The two talk over HTTP on loopback, and the service answers only to a token it
 leaves beside the configuration. Loopback alone is not enough: this can reroute
-traffic and answer authentication prompts, so any other process on the machine
-must not be able to drive it just by connecting.
+traffic, so any other process on the machine must not be able to drive it just
+by connecting.
 
 It is in Chinese by default, with English a click away in the top bar. Text
 that comes from a VPN gateway is passed through untouched: restating a
@@ -103,7 +103,7 @@ it is told without being elevated first.
 
 `vpn-gateway run` is still there for a machine that should connect without
 anyone logging in, and reads the same configuration. Leave `ui.enabled` off
-there: it connects as it starts, and asks login prompts on the terminal. With
+there: it connects as it starts. With
 `ui.enabled` on it waits for the desktop application to say connect.
 
 ## Which image for which VPN
@@ -227,25 +227,14 @@ about half a period will have every code rejected, with nothing to say why.
 ## Logging in to a gateway that asks questions
 
 Sangfor gateways commonly want a verification code. The container raises a
-challenge, the server relays it, and the client asks:
+challenge and the server's admin page asks for it on the tunnel's card: a box
+for a code, the picture to click on for a captcha, the sign-on page and a
+bookmark for single sign-on, the screen for a graphical login. With alerts set
+up, administrators are told when a tunnel is waiting.
 
-```
-$ vpn-gateway -config client.yaml auth
-waiting for tunnels that need a verification code; press ctrl-c to stop
-
-corp needs authentication: a code sent by SMS
-  Enter the SMS verification code sent to your phone.
-  Expires in 4m32s
-  > 482915
-tunnel corp: answer accepted
-```
-
-`run` does this too, so a tunnel that needs a code after reconnecting does not
-need a second command. Answering happens on the server, so the session is
-shared: every other device using that tunnel is unaffected.
-
-Prompts are pushed over `GET /api/v1/events` rather than polled, because a
-verification code is usually only valid for a minute or two.
+Clients do not ask. Answering happens on the server, so the session is shared:
+every device using that tunnel is unaffected. A client from before build 0103
+still shows the question, and the server still takes its answer.
 
 ## Running the client
 

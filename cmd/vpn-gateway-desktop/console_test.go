@@ -3,11 +3,7 @@
 package main
 
 import (
-	"bytes"
-	"encoding/base64"
 	"encoding/json"
-	"image"
-	"image/png"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -210,16 +206,14 @@ func TestSettingsSaveWhatHappensWhenATunnelIsDown(t *testing.T) {
 	}
 }
 
-func TestACodeIsAskedForAndSent(t *testing.T) {
+// A gateway waiting for a code is an administrator's to answer; here it is
+// only said.
+func TestATunnelAwaitingSignInSaysSo(t *testing.T) {
 	st := someState()
-	st.Prompts = []vgui.PromptView{{ID: "p1", Tunnel: "corp", Type: "sms"}}
-	tc, f := startAttached(t, "en", st)
-	tc.app.WaitFor("text:SMS Verification Code", time.Second)
-	tc.app.Type("id:prompt-value", "123456")
-	tc.app.Press("id:prompt-send")
-	if body := f.sent(t, tc.app, "POST /api/prompts/p1"); !strings.Contains(body, "123456") {
-		t.Errorf("answered %s", body)
-	}
+	st.Tunnels[0].AuthRequired = true
+	tc, _ := startAttached(t, "en", st)
+	tc.app.Press("id:nav-tunnels")
+	tc.app.WaitFor("text:Awaiting sign-in", time.Second)
 }
 
 func TestUninstallingAsksFirst(t *testing.T) {
@@ -247,32 +241,6 @@ func TestTheLanguageButtonSwitchesTheWords(t *testing.T) {
 	tc.app.WaitFor("text:流量入口", time.Second)
 	tc.app.Press("id:bar-lang")
 	tc.app.WaitFor("text:Ingress", time.Second)
-}
-
-// A sign-on that ends in a cookie is the sign-on window's, and is not asked
-// a second time in the dialog.
-func TestACookieSignOnIsLeftToItsWindow(t *testing.T) {
-	sso := vgui.PromptView{ID: "s", Type: "url", URL: "https://idp", CookieName: "SESSION"}
-	code := vgui.PromptView{ID: "c", Type: "totp"}
-	if _, ok := askable([]vgui.PromptView{sso}); ok {
-		t.Error("a cookie sign-on was asked in the dialog")
-	}
-	if p, ok := askable([]vgui.PromptView{sso, code}); !ok || p.ID != "c" {
-		t.Errorf("asked %+v", p)
-	}
-}
-
-func TestCaptchaClicksAreInThePicturesPixels(t *testing.T) {
-	var buf bytes.Buffer
-	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 300, 150)))
-	img, ok := decodeCaptcha("data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()))
-	if !ok || img.width != 300 || img.height != 150 {
-		t.Fatalf("decoded %v %dx%d", ok, img.width, img.height)
-	}
-	got := captchaAnswer([]click{{10, 20}, {250, 100}}, img)
-	if want := `{"coordinates":[[10,20],[250,100]],"width":300,"height":150}`; got != want {
-		t.Errorf("answer = %s, want %s", got, want)
-	}
 }
 
 func TestSigningInAndOutOfTheGateway(t *testing.T) {

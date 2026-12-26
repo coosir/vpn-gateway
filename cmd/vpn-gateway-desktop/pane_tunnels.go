@@ -82,20 +82,29 @@ func tunnelCard(cx *core.Scope, k *ctl, tn func() vgui.TunnelView) core.Node {
 				core.View{StyleFunc: func() core.Style {
 					p := pal(cx)
 					s := core.Style{Width: core.Pt(10), Height: core.Pt(10), CornerRadius: 5, Background: p.down, FlexShrink: core.Shrink(0)}
-					if tn().Up {
+					switch {
+					case tn().Up:
 						s.Background = p.live
+					case tn().AuthRequired:
+						s.Background = p.amber
 					}
 					return s
 				}},
 				label(cx, func() string { return tn().Name }, inkText(13.5, core.FontWeightSemibold)),
 				badge(cx, func() string {
-					if tn().Up {
+					switch {
+					case tn().Up:
 						return t("tunnels.up")
+					case tn().AuthRequired:
+						return t("tunnels.auth")
 					}
 					return t("tunnels.down")
 				}, func() string {
-					if tn().Up {
+					switch {
+					case tn().Up:
 						return tagLive
+					case tn().AuthRequired:
+						return tagAmber
 					}
 					return tagDown
 				}, false),

@@ -220,7 +220,9 @@ outlives it, and the person watching sees one continuous operation.
 
 Phase 4: interactive login. A gateway that wants an SMS code, a TOTP token, a
 captcha or a single sign-on address raises a contract challenge; the server
-relays it and the client asks whoever is there.
+relays it to whoever is there: at first the client, and since build 0103 the
+admin page alone, because running a tunnel is an administrator's job and a
+client only uses it.
 
 The supervised clients ask on standard input and block, so the agent had to
 learn to write back to them. Two details decide whether this works at all. A
@@ -334,6 +336,10 @@ window, one level up. A stored session the gateway no longer honours is thrown
 away exactly when it fails before the tunnel ever carried traffic; one that
 fails after that is a link that went away, and discarding it would spend a
 sign-on to learn nothing.
+
+The web view went again in build 0103. Signing a tunnel in is done on the admin
+page, where a bookmark clicked on the gateway's site reads the cookie, and the
+clients no longer ask anybody anything.
 
 Client privilege separation is still open: creating a TUN interface needs
 elevation, and splitting out a signed helper needs an Apple developer identity

@@ -42,6 +42,9 @@ type TunnelState struct {
 	// not is stopped on purpose rather than broken, and its rules fall back
 	// the same way a failed one's do.
 	Wanted bool
+	// AuthRequired reports whether the tunnel is waiting for somebody to
+	// answer its gateway, which happens on the server's admin page.
+	AuthRequired bool
 
 	// Routes, DNS and SearchDomains are what the VPN pushed, relayed by the
 	// server. They become implicit rules.

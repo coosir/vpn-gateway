@@ -39,8 +39,7 @@ proxy:
 
 # What the desktop application drives this client through. With it on, the
 # client waits for the application to say connect. Leave it off on a machine
-# without the application: the client then connects as it starts, and asks
-# login prompts on the terminal.
+# without the application: the client then connects as it starts.
 ui:
   enabled: false
   # Loopback only. Anything reachable from the network would let a stranger

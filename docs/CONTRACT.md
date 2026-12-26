@@ -184,11 +184,11 @@ Without `cookie_name` the answer is the address the sign-on redirected to,
 which anybody can read off a browser. With it the answer is a cookie the
 gateway leaves on its own origin, and nothing outside that origin can read
 one: not a page served from loopback, not the browser the machine happens to
-have. The client has to show the page in a view it controls and take the value
-out itself. `final_url` says where a successful sign-on ends up, for a client
-that would rather watch for the address than for the cookie; it is advisory,
-and a client that can do neither should say so instead of collecting an
-answer that will be refused.
+have. Whoever answers has to take the value out of that page itself, which the
+admin page does with a bookmark. `final_url` says where a successful sign-on
+ends up, for a client that would rather watch for the address than for the
+cookie; it is advisory, and a client that can do neither should say so instead
+of collecting an answer that will be refused.
 
 Most supervised clients ask these questions on standard input and block until
 answered. The agent recognises the prompt, raises the challenge, and writes

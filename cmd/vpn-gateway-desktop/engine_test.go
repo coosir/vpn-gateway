@@ -89,7 +89,6 @@ func TestEveryRequestCarriesTheToken(t *testing.T) {
 		func() error { return a.Connect(ctx) },
 		func() error { _, err := a.GeneratedConfig(ctx); return err },
 		func() error { return a.ImportBundle(ctx, []byte(`{}`)) },
-		func() error { return a.Answer(ctx, "p1", "123456") },
 	} {
 		if err := call(); err != nil {
 			t.Fatal(err)
@@ -126,7 +125,6 @@ func TestRequestsSayWhatTheyMean(t *testing.T) {
 		{func() error { return a.SignIn(ctx, "bob", "pw") }, "POST /api/gateway/login", `{"password":"pw","username":"bob"}`},
 		{func() error { return a.SignOut(ctx) }, "POST /api/gateway/logout", ""},
 		{func() error { return a.ChangePassword(ctx, "a", "b") }, "PUT /api/gateway/password", `{"current_password":"a","new_password":"b"}`},
-		{func() error { return a.Defer(ctx, "p1") }, "DELETE /api/prompts/p1", ""},
 		{func() error { return a.SetRules(ctx, nil) }, "PUT /api/rules", `[]`},
 		{func() error {
 			return a.SetSettings(ctx, settingsPatch{TUN: &tunPatch{Enabled: &on, Stack: &stack}})

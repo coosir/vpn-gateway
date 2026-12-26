@@ -13,10 +13,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
-	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
 )
 
 // fakeController stands in for a session.
@@ -392,98 +390,6 @@ func TestRejectedRulesAreReported(t *testing.T) {
 	}
 }
 
-func TestPromptIsShownAndAnswered(t *testing.T) {
-	s, _, _, srv := testServer(t)
-
-	answered := make(chan string, 1)
-	go func() {
-		v, err := s.Prompter().Ask(context.Background(), "corp", contract.Challenge{
-			ID: "sms-1", Type: contract.ChallengeSMS, Prompt: "Enter the code",
-			ExpiresAt: time.Now().Add(time.Minute),
-		})
-		if err == nil {
-			answered <- v
-		}
-	}()
-
-	// The prompt appears in the state the interface polls.
-	var id string
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		resp := do(t, srv, http.MethodGet, "/api/state", "tok", "")
-		var st State
-		json.NewDecoder(resp.Body).Decode(&st)
-		resp.Body.Close()
-		if len(st.Prompts) == 1 {
-			if st.Prompts[0].Tunnel != "corp" || st.Prompts[0].Type != "sms" {
-				t.Fatalf("prompt = %+v", st.Prompts[0])
-			}
-			id = st.Prompts[0].ID
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if id == "" {
-		t.Fatal("the challenge never appeared in the state")
-	}
-
-	resp := do(t, srv, http.MethodPost, "/api/prompts/"+id, "tok", `{"value":"482915"}`)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("answering returned %d", resp.StatusCode)
-	}
-
-	select {
-	case v := <-answered:
-		if v != "482915" {
-			t.Errorf("the provider received %q", v)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("the answer never reached whoever was waiting")
-	}
-}
-
-func TestAnsweringAnUnknownPromptFails(t *testing.T) {
-	_, _, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodPost, "/api/prompts/corp:gone", "tok", `{"value":"1"}`)
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusConflict {
-		t.Errorf("answering a prompt nobody is waiting for returned %d, want 409", resp.StatusCode)
-	}
-}
-
-func TestPromptIDsAreScopedToTheirTunnel(t *testing.T) {
-	// A gateway's challenge ids are only unique to itself, and two tunnels can
-	// be waiting for codes at once.
-	s, _, _, srv := testServer(t)
-
-	for _, tunnel := range []string{"office", "lab"} {
-		go s.Prompter().Ask(context.Background(), tunnel, contract.Challenge{
-			ID: "same-id", Type: contract.ChallengeSMS, ExpiresAt: time.Now().Add(time.Minute),
-		})
-	}
-
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		resp := do(t, srv, http.MethodGet, "/api/state", "tok", "")
-		var st State
-		json.NewDecoder(resp.Body).Decode(&st)
-		resp.Body.Close()
-		if len(st.Prompts) == 2 {
-			ids := map[string]bool{}
-			for _, p := range st.Prompts {
-				ids[p.ID] = true
-			}
-			if len(ids) != 2 {
-				t.Errorf("two tunnels produced one id: %v", ids)
-			}
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatal("both challenges never appeared at once")
-}
-
 func TestServeRefusesANonLoopbackAddress(t *testing.T) {
 	// Reachable from the network, this interface would let a stranger reroute
 	// the machine's traffic.
@@ -600,12 +506,12 @@ func TestPickingAStackIsRememberedAsAChoice(t *testing.T) {
 }
 
 // What the client no longer does -- the ordinary proxy, running the
-// gateway's tunnels, reading their logs -- is not answered for either, so a window from
+// gateway's tunnels, reading their logs, answering their gateways -- is not answered for either, so a window from
 // before says the service cannot do it rather than believing that it did.
 func TestWhatIsGoneIsRefused(t *testing.T) {
 	_, ctl, _, srv := testServer(t)
 	for _, call := range []string{"POST /api/nodes", "POST /api/mode", "PUT /api/proxy-rules", "POST /api/subscriptions", "PUT /api/request-log", "POST /api/gateway",
-		"GET /api/tunnels/office/logs", "POST /api/tunnels/office/start", "POST /api/tunnels/office/stop", "POST /api/tunnels/office/reconnect"} {
+		"GET /api/tunnels/office/logs", "POST /api/tunnels/office/start", "POST /api/tunnels/office/stop", "POST /api/tunnels/office/reconnect", "POST /api/prompts/p1", "DELETE /api/prompts/p1"} {
 		method, path, _ := strings.Cut(call, " ")
 		resp := do(t, srv, method, path, "tok", "{}")
 		resp.Body.Close()

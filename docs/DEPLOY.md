@@ -313,9 +313,8 @@ once, and their client lists its tunnels again. Deleting a tunnel takes it out
 of everyone's list.
 
 **Web sign-in (SAML) from the page.** A gateway that signs in through an
-identity provider ends with a cookie on the gateway's own website. The desktop
-client reads it out of a window it opens itself; a web page cannot read another
-site's cookies, so the admin page uses a bookmarklet instead. Drag the
+identity provider ends with a cookie on the gateway's own website. A web page
+cannot read another site's cookies, so the admin page uses a bookmarklet. Drag the
 "VPN 网关回传" button on the page's 网页登录 tab to your bookmarks bar once.
 Then, when a tunnel asks for a web sign-in: open the sign-in page from the
 tunnel's card, sign in, and when it stops on the gateway's own site ("please
@@ -323,7 +322,7 @@ close this window"), click the bookmark. It reads that page's cookies and
 brings them back to the admin page in the URL fragment, which no server ever
 sees, and the page answers the tunnel. If the bookmark finds nothing, copy the
 cookie's value from the browser's developer tools and paste it into the card.
-A graphical (VNC) login still needs the desktop client.
+A graphical (VNC) login is done in the tunnel's 画面, on the same page.
 
 ## 4. Prove the plumbing
 
@@ -682,7 +681,7 @@ Set `manual: true` on those:
 A manual tunnel starts down after a restart and stands down again as soon as
 it stops being up, keeping the reason on the tunnel so the interface can say
 why. Start it on the admin page, with a phone in hand: the code is asked for
-there and in every connected client. It cannot be combined with `autostart`; the server refuses a configuration that sets both.
+there. It cannot be combined with `autostart`; the server refuses a configuration that sets both.
 
 A session that is still up is adopted rather than stopped, so upgrading the
 server does not cost another code.
@@ -764,13 +763,10 @@ one:
     devices: ["/dev/net/tun"]
 ```
 
-Start it on the admin page with the **desktop client** connected. The client
-opens a window on the gateway's own sign-on page, you sign in there, and the tunnel connects by itself the moment
-you are through -- there is nothing to type back. It has to be that client and
-not a browser: the gateway finishes by leaving a cookie on its own website,
-and a page served from loopback cannot read one belonging to another origin.
-The command-line client shows the link and takes the cookie's value typed in,
-which works but means opening the browser's developer tools.
+Start it on the admin page and sign in from the tunnel's card there, with the
+bookmark described under the admin page above: the gateway finishes by leaving
+a cookie on its own website, which the bookmark brings back, and the tunnel
+connects.
 
 The sign-on happens in the browser on **your** machine while the tunnel is
 built from the **server**. That is normally fine -- the gateway ties the two
@@ -823,11 +819,7 @@ type your password with the six digits on the end — set both:
 ```
 
 **If the gateway asks for a code** as a separate prompt, the tunnel sits in
-`auth_required` until someone answers. Either the client interface will show a prompt, or:
-
-```sh
-vpn-gateway -config /etc/vpn-gateway/client.yaml auth
-```
+`auth_required` until an administrator answers it on the admin page.
 
 Answering happens on the server and the session persists, so your phone will
 never see the prompt.

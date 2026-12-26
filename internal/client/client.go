@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/vpn-gateway/vpn-gateway/internal/server/clientcfg"
+	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
 )
 
 // pollInterval is how often the client refreshes tunnel state from the
@@ -193,6 +194,7 @@ func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *
 			Password:      pwd,
 			Up:            s.Up(),
 			Wanted:        s.Wanted,
+			AuthRequired:  s.Reachable && s.Status.State == contract.StateAuthRequired,
 			Routes:        s.Network.Routes,
 			DNS:           s.Network.DNS,
 			SearchDomains: s.Network.SearchDomains,

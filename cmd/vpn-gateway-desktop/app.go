@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"net/url"
 	"os"
 	"sync"
 
@@ -130,16 +129,7 @@ func start(app *core.Scope, configPath string, prefs *uiPrefs, log *slog.Logger)
 
 	go c.run(ctx)
 
-	// A gateway that signs people in through an identity provider asks for
-	// something no page served from loopback can produce, so this application
-	// shows that one in a window of its own.
-	signOn := newSignOnWatcher(app, c, t, log)
-	go signOn.watch(ctx)
-
-	return func() {
-		cancel()
-		signOn.closeAll()
-	}
+	return cancel
 }
 
 // toggle connects or disconnects, whichever the service's state calls for.
@@ -187,17 +177,6 @@ func (m *trayMenu) items(toggle, open, quit func()) []desktop.MenuItem {
 		{Label: m.t("open"), OnSelect: open},
 		{Label: m.t("quit"), OnSelect: quit},
 	}
-}
-
-// openOutside sends a web address to the system's browser. Only web
-// addresses: a page does not get to launch whatever handles some other
-// scheme on this machine.
-func openOutside(cx *core.Scope, raw string) {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return
-	}
-	cx.OpenURL(u.String(), nil)
 }
 
 // showWindow brings the window forward, with the Dock icon that a window on

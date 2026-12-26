@@ -173,7 +173,6 @@ func attachedView(cx *core.Scope, state *core.Signal[*connState], c *conn, prefs
 				paneOf(paneSettings, settingsPane),
 				paneOf(paneGateway, gatewayPane),
 			}},
-			promptDialog(cx, k),
 		}}
 }
 

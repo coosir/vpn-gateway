@@ -31,11 +31,11 @@ Commands:
   status   show what the gateway reports for each tunnel
   config   print the generated sing-box configuration and exit
   check    validate the configuration and the bundle, then exit
-  auth     answer interactive login prompts as tunnels raise them
   version  print the client version and exit
 
-run connects at once and asks login prompts on the terminal. With ui.enabled
-set it serves the desktop application instead, and connects when told to there.
+run connects at once. With ui.enabled set it serves the desktop application
+instead, and connects when told to there. A tunnel whose gateway asks for a code
+or a sign-on is answered on the server's admin page.
 
 Bringing up a TUN interface needs elevated privileges. Set proxy.enabled to
 use a local SOCKS5 and HTTP port instead, which does not.
@@ -115,19 +115,7 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 	case "status":
 		return printStatus(c)
 
-	case "auth":
-		fmt.Println("waiting for tunnels that need a verification code; press ctrl-c to stop")
-		err := client.WatchChallenges(ctx, c.API(), &client.TerminalPrompter{In: os.Stdin, Out: os.Stdout})
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		return err
-
 	case "run":
-		// Challenges go to whichever is listening: the interface when it is
-		// running, the terminal otherwise. Either way a tunnel that needs a
-		// code after reconnecting does not require a second command.
-		prompter := client.Prompter(&client.TerminalPrompter{In: os.Stdin, Out: os.Stdout})
 		if cfg.UI.Enabled {
 			token, err := ui.LoadOrCreateToken(cfg.UI.StateDir)
 			if err != nil {
@@ -150,9 +138,7 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 			// Said on the terminal whatever the log level: a client waiting to
 			// be told looks the same as one that is stuck.
 			fmt.Printf("waiting for the desktop application on %s; set ui.enabled to false to connect without it\n", addr)
-			prompter = srv.Prompter()
 		}
-		go client.FollowChallenges(ctx, session.CurrentAPI, prompter)
 
 		<-ctx.Done()
 		log.Info("shutting down")

@@ -118,6 +118,10 @@ pre.logs { margin: 0; white-space: pre-wrap; word-break: break-all; font: 12px/1
 .tabs button { border: 0; background: none; padding: 0 0 4px; cursor: pointer; color: var(--dim); border-bottom: 2px solid transparent; }
 .tabs button.on { color: var(--primary); border-color: var(--primary); }
 
+.captcha { position: relative; width: fit-content; max-width: 100%; margin: 8px 0; line-height: 0; user-select: none; }
+.captcha img { display: block; max-width: 100%; margin: 0; cursor: crosshair; }
+.captcha i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 1px solid #fff; background: #111114; color: #fff; font: 700 12px/20px var(--sans); text-align: center; pointer-events: none; }
+
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--radius); box-shadow: var(--shadow-lg); max-width: calc(100vw - 32px); z-index: 10; }
 .bookmarklet { display: inline-block; padding: 4px 10px; border: 1px dashed var(--primary); border-radius: var(--radius); text-decoration: none; background: var(--primary-bg); cursor: grab; }
 .empty { text-align: center; color: var(--dim); padding: 48px 0; }
@@ -711,8 +715,7 @@ function challenge(name, ch) {
     case "captcha":
       return h("div", { class: "challenge" },
         h("p", {}, h("b", {}, "需要图形验证码")), prompt,
-        ch.image_b64 ? h("img", { src: "data:image/png;base64," + ch.image_b64, alt: "验证码" }) : null,
-        answerBox("验证码"));
+        ch.image_b64 ? clickCaptcha(name, ch, send) : answerBox("验证码"));
     case "vnc":
       return h("div", { class: "challenge" },
         h("p", {}, h("b", {}, "需要图形界面登录")), prompt,
@@ -727,6 +730,40 @@ function challenge(name, ch) {
     default:
       return h("div", { class: "challenge" }, h("p", {}, h("b", {}, "网关需要输入")), prompt, answerBox(""));
   }
+}
+
+// clickCaptcha answers a picture whose characters are clicked in turn. The
+// clicks are kept outside the page's elements, by question, because every
+// change to any tunnel draws the cards again; they are measured in the
+// picture's own pixels, whatever size it is shown at.
+const captchaClicks = new Map();
+function clickCaptcha(name, ch, send) {
+  const key = name + ":" + ch.id;
+  for (const k of captchaClicks.keys()) if (k !== key && k.startsWith(name + ":")) captchaClicks.delete(k);
+  if (!captchaClicks.has(key)) captchaClicks.set(key, []);
+  const clicks = captchaClicks.get(key);
+
+  // The agent sends a whole data: address; bare base64 is taken too.
+  const img = h("img", { src: ch.image_b64.startsWith("data:") ? ch.image_b64 : "data:image/png;base64," + ch.image_b64, alt: "验证码", draggable: "false" });
+  const pic = h("div", { class: "captcha" }, img);
+  const btn = h("button", { class: "btn primary", type: "button", onclick: () => send(JSON.stringify({
+    coordinates: clicks, width: img.naturalWidth, height: img.naturalHeight }), btn) }, "提交");
+  const clear = h("button", { class: "btn", type: "button", onclick: () => { clicks.length = 0; draw(); } }, "清除重选");
+  const draw = () => {
+    pic.querySelectorAll("i").forEach(e => e.remove());
+    if (img.naturalWidth) clicks.forEach(([x, y], n) => pic.append(h("i", {
+      style: "left:" + 100 * x / img.naturalWidth + "%;top:" + 100 * y / img.naturalHeight + "%" }, n + 1)));
+    btn.disabled = clear.disabled = !clicks.length;
+  };
+  img.addEventListener("load", draw);
+  img.addEventListener("click", ev => {
+    const r = img.getBoundingClientRect();
+    if (!r.width || !img.naturalWidth) return;
+    clicks.push([Math.floor((ev.clientX - r.left) * img.naturalWidth / r.width), Math.floor((ev.clientY - r.top) * img.naturalHeight / r.height)]);
+    draw();
+  });
+  draw();
+  return [pic, h("div", { class: "answer" }, btn, clear)];
 }
 
 // ---- single sign-on through a bookmarklet ---------------------------------

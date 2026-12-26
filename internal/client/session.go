@@ -70,10 +70,6 @@ type Session struct {
 	// clientToken and clientBundle are what the running client was built with.
 	clientToken  string
 	clientBundle *clientcfg.Bundle
-	// replaced is closed, and replaced with a fresh channel, every time the
-	// running client changes. It is how a watcher bound to one connection
-	// learns that it is no longer the current one.
-	replaced chan struct{}
 	// rev counts how many times the configuration has changed. Comparing two
 	// configurations field by field to notice is work; counting is not, and
 	// what reads this only needs to know that they differ.
@@ -158,7 +154,6 @@ func NewSession(configPath string, build BuildEngine, log *slog.Logger) *Session
 		bundlePath: filepath.Join(filepath.Dir(configPath), "client.json"),
 		log:        log,
 		since:      time.Now(),
-		replaced:   make(chan struct{}),
 		newEngine:  startWith(build),
 	}
 	s.load()
@@ -260,29 +255,7 @@ func (s *Session) Client() *Client {
 	return s.client
 }
 
-// CurrentAPI returns the control API of the running connection, or nil when
-// nothing is connected, together with a channel closed when that connection is
-// replaced.
-//
-// Both come from the same read because a watcher that took them separately
-// could bind to one API and then wait on another one's signal, which is
-// exactly the change it would never be told about.
-func (s *Session) CurrentAPI() (*API, <-chan struct{}) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.client == nil {
-		return nil, s.replaced
-	}
-	return s.client.API(), s.replaced
-}
-
-// setClient installs the running client, or none, and announces the change.
-// The caller holds s.mu.
-//
-// Signing in again replaces the session token, so anything holding the old API
-// may be holding a dead credential. Announcing the change is what lets those
-// callers rebind instead of retrying against a session the server has already
-// forgotten.
+// setClient installs the running client, or none. The caller holds s.mu.
 func (s *Session) setClient(c *Client, cancel context.CancelFunc) {
 	s.cancel = cancel
 	if s.client == c {
@@ -292,8 +265,6 @@ func (s *Session) setClient(c *Client, cancel context.CancelFunc) {
 	if c == nil {
 		s.clientToken, s.clientBundle = "", nil
 	}
-	close(s.replaced)
-	s.replaced = make(chan struct{})
 }
 
 // ImportBundle accepts a server bundle, writes it beside the configuration,

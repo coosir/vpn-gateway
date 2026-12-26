@@ -312,15 +312,3 @@ func (a *api) Interfaces(ctx context.Context) ([]networkInterface, error) {
 	err := a.do(ctx, http.MethodGet, "/api/interfaces", nil, &out)
 	return out, err
 }
-
-// Answer gives the gateway what a person typed, or the cookie a sign-on
-// window captured.
-func (a *api) Answer(ctx context.Context, id, value string) error {
-	return a.do(ctx, http.MethodPost, "/api/prompts/"+url.PathEscape(id), map[string]string{"value": value}, nil)
-}
-
-// Defer puts a question aside, so it is not asked again until the gateway
-// asks again.
-func (a *api) Defer(ctx context.Context, id string) error {
-	return a.do(ctx, http.MethodDelete, "/api/prompts/"+url.PathEscape(id), nil, nil)
-}

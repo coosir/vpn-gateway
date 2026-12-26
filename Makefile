@@ -77,13 +77,12 @@ NSGO_FLAGS  := -X $(NSGO).appID=org.vpn-gateway.desktop -X $(NSGO).appName=vpn-g
 # be told. Using one of them -- a shader, a Tailwind class, nsgo's updater --
 # means taking its tag out here first. The tests are run with them too.
 NSGO_TRIM := nsgo_noupdates nsgo_noselectionformat nsgo_notailwind nsgo_nocustomcursor \
-	nsgo_noshader nsgo_noscancode nsgo_noauthsession nsgo_nospeak
+	nsgo_noshader nsgo_noscancode nsgo_noauthsession nsgo_nospeak nsgo_nowebview
 
 # The tray and window. nsgo draws natively and loads the platform's libraries
-# at run time (WebView2 on Windows, AppKit on macOS, GTK 4 and WebKitGTK on
-# Linux), so nothing has to be installed to build it, and GOOS=windows works
-# from anywhere. It is behind a build tag so a headless server still builds
-# everything else.
+# at run time (AppKit on macOS, GTK 4 on Linux), so nothing has to be
+# installed to build it, and GOOS=windows works from anywhere. It is behind a
+# build tag so a headless server still builds everything else.
 desktop:
 	$(DESKTOP_ENV) $(GO) build -tags "desktop nsgo_release $(NSGO_TRIM)" -trimpath -ldflags="$(LDFLAGS) $(NSGO_FLAGS)" \
 		-o $(BIN)/vpn-gateway-desktop ./cmd/vpn-gateway-desktop
