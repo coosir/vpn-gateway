@@ -152,16 +152,18 @@ func TestThePanesFollowWhatThereIsToShow(t *testing.T) {
 // there are: the ones in use. The menu once counted the disabled ones too.
 func TestEveryCountOfTunnelsIsTheSame(t *testing.T) {
 	st := someState()
-	st.Tunnels = append(st.Tunnels, vgui.TunnelView{Name: "old"}, vgui.TunnelView{Name: "older"})
+	st.Tunnels = append(st.Tunnels, vgui.TunnelView{Name: "old", Disabled: true}, vgui.TunnelView{Name: "older"})
 	tc, _ := startAttached(t, "en", st)
 	tc.app.WaitFor("text:1/2 >> nth=1", time.Second)
 	if v := buildView(snapshotOf(*stateOf(tc)), translator("en")); !strings.HasPrefix(v.Status, "1/2 ") {
 		t.Errorf("the tray says %q", v.Status)
 	}
 	tc.app.Press("id:nav-tunnels")
-	tc.app.WaitFor("text:2 more disabled on the gateway.", time.Second)
-	if !tc.app.Exists("id:tunnel >> nth=1") || tc.app.Exists("id:tunnel >> nth=2") {
-		t.Error("the list is not of the two tunnels in use")
+	// Those not in use are listed as that, without changing the count.
+	tc.app.WaitFor("text:Disabled", time.Second)
+	tc.app.WaitFor("text:Not started", time.Second)
+	if !tc.app.Exists("id:tunnel >> nth=3") || tc.app.Exists("id:tunnel >> nth=4") {
+		t.Error("the list is not of all four tunnels")
 	}
 }
 

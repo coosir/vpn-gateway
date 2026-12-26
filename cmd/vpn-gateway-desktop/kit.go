@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -115,7 +114,7 @@ func phaseText(t func(string, ...any) string, p client.Phase) string {
 }
 
 // enabled reports whether a tunnel is in use. One that is disabled or stopped
-// on the server is not down: nobody at this client can do anything about it.
+// on the server is listed as that, and not counted as one that is down.
 func enabled(tn vgui.TunnelView) bool { return tn.Wanted || tn.Up }
 
 // tunnelsUp counts the tunnels in use and those of them up. Every place that
@@ -134,14 +133,3 @@ func tunnelsUp(tunnels []vgui.TunnelView) (up, inUse int) {
 
 // tunnelCount writes what tunnelsUp counted.
 func tunnelCount(up, inUse int) string { return strconv.Itoa(up) + "/" + strconv.Itoa(inUse) }
-
-// duration says how long is left, in the language showing.
-func duration(t func(string, ...any) string, d time.Duration) string {
-	total := int(d.Seconds())
-	m, s := total/60, total%60
-	out := ""
-	if m > 0 {
-		out = t("dur.m", m)
-	}
-	return out + t("dur.s", s)
-}

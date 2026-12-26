@@ -83,7 +83,7 @@ func (f *fullStack) setRecovered(name string) {
 
 func (f *fullStack) resync() {
 	f.t.Helper()
-	refreshed, err := fetchTunnels(context.Background(), f.client.API(), nil, f.client.log)
+	refreshed, _, err := fetchTunnels(context.Background(), f.client.API(), nil, f.client.log)
 	if err != nil {
 		f.t.Fatal(err)
 	}

@@ -130,6 +130,9 @@ type TunnelView struct {
 	// is stopped on purpose, and the interface says so rather than showing it
 	// as a failure.
 	Wanted bool `json:"wanted"`
+	// Disabled is one switched off in the server's configuration. It carries
+	// nothing and is listed so that nobody wonders where it went.
+	Disabled bool `json:"disabled,omitempty"`
 	// AuthRequired is a tunnel waiting for a code or a sign-on, which an
 	// administrator gives it on the server's admin page.
 	AuthRequired  bool     `json:"auth_required"`
@@ -173,6 +176,9 @@ func (s *Server) state() State {
 				Routes: t.Routes, DNS: t.DNS,
 				SearchDomains: t.SearchDomains, UDP: t.UDP,
 			})
+		}
+		for _, name := range c.Disabled() {
+			views = append(views, TunnelView{Name: name, Disabled: true})
 		}
 	}
 
@@ -238,6 +244,7 @@ func (s *Server) fingerprint() string {
 			fmt.Fprintf(&b, "%s,%t,%t,%t,%d,%s;",
 				t.Name, t.Up, t.Wanted, t.AuthRequired, len(t.Routes), strings.Join(t.DNS, "+"))
 		}
+		b.WriteString("|" + strings.Join(c.Disabled(), ";"))
 	}
 	return b.String()
 }

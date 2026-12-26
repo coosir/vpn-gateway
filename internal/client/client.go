@@ -53,11 +53,14 @@ type Client struct {
 	instanceMu sync.Mutex
 	instance   Engine
 
-	mu           sync.RWMutex
-	cfg          *Config
-	bundle       *clientcfg.Bundle
-	api          *API
-	tunnels      []TunnelState
+	mu      sync.RWMutex
+	cfg     *Config
+	bundle  *clientcfg.Bundle
+	api     *API
+	tunnels []TunnelState
+	// disabled names the tunnels switched off in the server's configuration.
+	// They are only ever shown: no routing is built for them.
+	disabled     []string
 	onAuthFailed func(error)
 	stopWatch    context.CancelFunc
 	// selected records which outbound each selector currently points at, so
@@ -103,7 +106,7 @@ func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token strin
 		selected: map[string]string{},
 	}
 	var err error
-	if c.api, c.tunnels, err = c.login(ctx, bundle, token); err != nil {
+	if c.api, c.tunnels, c.disabled, err = c.login(ctx, bundle, token); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -111,19 +114,19 @@ func New(ctx context.Context, cfg *Config, bundle *clientcfg.Bundle, token strin
 
 // login presents a session token to the gateway's server and asks it which
 // tunnels exist.
-func (c *Client) login(ctx context.Context, bundle *clientcfg.Bundle, token string) (*API, []TunnelState, error) {
+func (c *Client) login(ctx context.Context, bundle *clientcfg.Bundle, token string) (*API, []TunnelState, []string, error) {
 	if token == "" {
-		return nil, nil, ErrNoCredentials
+		return nil, nil, nil, ErrNoCredentials
 	}
 	api := NewAPI(bundle.Server.APIURL, token)
 	if err := api.Me(ctx); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	tunnels, err := fetchTunnels(ctx, api, bundle, c.log)
+	tunnels, disabled, err := fetchTunnels(ctx, api, bundle, c.log)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return api, tunnels, nil
+	return api, tunnels, disabled, nil
 }
 
 // SetOnAuthFailed registers a callback invoked when the server stops
@@ -157,13 +160,20 @@ func (c *Client) Tunnels() []TunnelState {
 	return append([]TunnelState(nil), c.tunnels...)
 }
 
+// Disabled names the tunnels switched off in the server's configuration.
+func (c *Client) Disabled() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return append([]string(nil), c.disabled...)
+}
+
 // fetchTunnels asks the server which tunnels exist and builds the live tunnel
-// list. Tunnel credentials and routes are received directly from the server
-// API.
-func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *slog.Logger) ([]TunnelState, error) {
+// list, and the names of those disabled there. Tunnel credentials and routes
+// are received directly from the server API.
+func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *slog.Logger) (out []TunnelState, disabled []string, err error) {
 	snapshots, err := api.Tunnels(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("ask the server which tunnels exist: %w", err)
+		return nil, nil, fmt.Errorf("ask the server which tunnels exist: %w", err)
 	}
 
 	bundlePasswords := make(map[string]string)
@@ -173,9 +183,9 @@ func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *
 		}
 	}
 
-	var out []TunnelState
 	for _, s := range snapshots {
 		if s.Disabled {
+			disabled = append(disabled, s.Name)
 			continue
 		}
 		pwd := s.TrojanPassword
@@ -202,7 +212,8 @@ func fetchTunnels(ctx context.Context, api *API, bundle *clientcfg.Bundle, log *
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	sort.Strings(disabled)
+	return out, disabled, nil
 }
 
 // engineContext is the one engines live in: the client's, never a request's,
@@ -458,7 +469,7 @@ func (c *Client) watch(ctx context.Context) {
 		if api == nil {
 			return
 		}
-		fetched, err := fetchTunnels(ctx, api, bundle, c.log)
+		fetched, disabled, err := fetchTunnels(ctx, api, bundle, c.log)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -481,7 +492,7 @@ func (c *Client) watch(ctx context.Context) {
 
 		c.mu.Lock()
 		oldTunnels := c.tunnels
-		c.tunnels = fetched
+		c.tunnels, c.disabled = fetched, disabled
 		changed := tunnelsStructurallyChanged(oldTunnels, fetched)
 		cfg := c.cfg
 		c.mu.Unlock()

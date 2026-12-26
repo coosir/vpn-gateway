@@ -10,20 +10,21 @@ import (
 	vgui "github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 )
 
-// tunnelsPane is the gateway's tunnels in use: which are up, and what each
-// carries. They are run on the server's admin page, not from here.
+// tunnelsPane is the gateway's tunnels: which are up, and what each carries,
+// then those not in use. They are run on the server's admin page, not here.
 func tunnelsPane(cx *core.Scope, k *ctl) []core.Node {
 	t := k.t
 	tunnels := func() []vgui.TunnelView {
-		var out []vgui.TunnelView
+		var inUse, off []vgui.TunnelView
 		for _, tn := range k.st().Tunnels {
 			if enabled(tn) {
-				out = append(out, tn)
+				inUse = append(inUse, tn)
+			} else {
+				off = append(off, tn)
 			}
 		}
-		return out
+		return append(inUse, off...)
 	}
-	off := func() int { return len(k.st().Tunnels) - len(tunnels()) }
 
 	return []core.Node{
 		paneHeader(cx, func() string { return t("tunnels.title") }, func() string { return t("tunnels.sub") }),
@@ -44,9 +45,6 @@ func tunnelsPane(cx *core.Scope, k *ctl) []core.Node {
 					func(cx *core.Scope, tn func() vgui.TunnelView, _ func() int) core.Node { return tunnelCard(cx, k, tn) })}}
 			},
 		},
-		core.Show{When: func() bool { return off() > 0 }, Then: func(cx *core.Scope) core.Node {
-			return label(cx, func() string { return t("tunnels.off", off()) }, dimText(12))
-		}},
 	}
 }
 
@@ -87,16 +85,28 @@ func tunnelCard(cx *core.Scope, k *ctl, tn func() vgui.TunnelView) core.Node {
 						s.Background = p.live
 					case tn().AuthRequired:
 						s.Background = p.amber
+					case !enabled(tn()):
+						s.Background = p.hairFirm
 					}
 					return s
 				}},
-				label(cx, func() string { return tn().Name }, inkText(13.5, core.FontWeightSemibold)),
+				label(cx, func() string { return tn().Name }, func(p palette) core.Style {
+					s := core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: p.ink}
+					if !enabled(tn()) {
+						s.Color = p.dim
+					}
+					return s
+				}),
 				badge(cx, func() string {
 					switch {
 					case tn().Up:
 						return t("tunnels.up")
 					case tn().AuthRequired:
 						return t("tunnels.auth")
+					case tn().Disabled:
+						return t("tunnels.disabled")
+					case !enabled(tn()):
+						return t("tunnels.stopped")
 					}
 					return t("tunnels.down")
 				}, func() string {
@@ -105,6 +115,8 @@ func tunnelCard(cx *core.Scope, k *ctl, tn func() vgui.TunnelView) core.Node {
 						return tagLive
 					case tn().AuthRequired:
 						return tagAmber
+					case !enabled(tn()):
+						return tagPlain
 					}
 					return tagDown
 				}, false),
@@ -113,9 +125,9 @@ func tunnelCard(cx *core.Scope, k *ctl, tn func() vgui.TunnelView) core.Node {
 				fact("tunnels.routes", func() string { return strings.Join(tn().Routes, " ") }),
 				fact("tunnels.dns", func() string { return strings.Join(tn().DNS, " ") }),
 				fact("tunnels.search", func() string { return strings.Join(tn().SearchDomains, " ") }),
-				tag("tunnels.tcpdns", func() bool { return !tn().UDP }),
+				tag("tunnels.tcpdns", func() bool { return enabled(tn()) && !tn().UDP }),
 				tag("tunnels.nothing", func() bool {
-					return tn().UDP && len(tn().Routes)+len(tn().DNS)+len(tn().SearchDomains) == 0
+					return enabled(tn()) && tn().UDP && len(tn().Routes)+len(tn().DNS)+len(tn().SearchDomains) == 0
 				}),
 			),
 		},
