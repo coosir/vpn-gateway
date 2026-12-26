@@ -22,6 +22,8 @@ var (
 	}
 	retiredDNSKeys  = []string{"remote"}
 	retiredRuleKeys = []string{"geosite", "geoip", "outbound"}
+	// Until build 0100 the interface was also a page, and this opened it.
+	retiredUIKeys = []string{"open"}
 )
 
 // withoutRetired is a configuration file without the settings this version no
@@ -39,6 +41,9 @@ func withoutRetired(raw []byte) ([]byte, error) {
 	found := dropKeys(root, retiredKeys)
 	if dns := mappingValue(root, "dns"); dns != nil {
 		found = dropKeys(dns, retiredDNSKeys) || found
+	}
+	if ui := mappingValue(root, "ui"); ui != nil {
+		found = dropKeys(ui, retiredUIKeys) || found
 	}
 	if rules := mappingValue(root, "rules"); rules != nil && rules.Kind == yaml.SequenceNode {
 		var kept []*yaml.Node

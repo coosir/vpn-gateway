@@ -65,6 +65,18 @@ func TestAFileWithProxySettingsStillLoads(t *testing.T) {
 	}
 }
 
+// ui.open opened the page the interface used to be. The sample configuration
+// had it, so a great many files do.
+func TestAFileThatOpenedThePageStillLoads(t *testing.T) {
+	cfg, err := LoadConfig(writeClientConfig(t, "proxy: {enabled: true}\nui:\n  enabled: true\n  listen: 127.0.0.1:9999\n  open: true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.UI.Enabled || cfg.UI.Listen != "127.0.0.1:9999" {
+		t.Errorf("ui = %+v", cfg.UI)
+	}
+}
+
 // Passing over what is retired must not pass over what is misspelt.
 func TestAnUnknownSettingIsStillRefused(t *testing.T) {
 	for _, extra := range []string{"on_failur: block\n", "mode: rule\non_failur: block\n"} {

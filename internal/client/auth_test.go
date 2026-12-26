@@ -268,6 +268,20 @@ func TestTerminalPrompterShowsWhatIsNeeded(t *testing.T) {
 	}
 }
 
+// A client running as a service has no terminal. Asked again and again it
+// would fill the log with a question nobody there can answer.
+func TestTerminalPrompterPutsAsideWhatNobodyCanAnswer(t *testing.T) {
+	var out strings.Builder
+	p := &TerminalPrompter{In: strings.NewReader(""), Out: &out}
+	_, err := p.Ask(context.Background(), "office", contract.Challenge{ID: "c1", Type: contract.ChallengeSMS})
+	if !errors.Is(err, ErrPromptDeferred) {
+		t.Errorf("err = %v, want the question put aside", err)
+	}
+	if !strings.Contains(out.String(), "admin page") {
+		t.Errorf("it does not say where to answer instead:\n%s", out.String())
+	}
+}
+
 func TestTerminalPrompterRejectsAnEmptyAnswer(t *testing.T) {
 	var out strings.Builder
 	p := &TerminalPrompter{In: strings.NewReader("\n"), Out: &out}

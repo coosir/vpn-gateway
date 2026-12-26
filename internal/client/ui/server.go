@@ -1,4 +1,6 @@
-// Package ui serves the local interface for the vpn-gateway client.
+// Package ui serves the client's local interface: the HTTP API the desktop
+// application drives the background service through. There is no page here;
+// the window is the application's own.
 //
 // It listens on loopback only and requires a token. Loopback alone is not
 // enough: this interface can reroute traffic, read tunnel state and answer
@@ -10,13 +12,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -34,9 +34,6 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/pkg/contract"
 )
 
-//go:embed assets
-var assets embed.FS
-
 // Controller is what the interface can do to the session behind it.
 //
 // It is the whole session rather than a running client because the interface
@@ -44,8 +41,8 @@ var assets embed.FS
 // opening the application for the first time is in.
 type Controller interface {
 	// Status reports where the session is. Its Rev must change whenever
-	// Settings would return something different: it is how a page learns
-	// about a change it did not make, and a Rev that stands still is a page
+	// Settings would return something different: it is how a window learns
+	// about a change it did not make, and a Rev that stands still is a window
 	// that goes on showing the old configuration.
 	Status() client.SessionStatus
 	Settings() *client.Config
@@ -91,32 +88,9 @@ func New(ctl Controller, configPath, token string, log *slog.Logger) *Server {
 // interface instead of a terminal.
 func (s *Server) Prompter() client.Prompter { return s.prompts }
 
-// Prompts lists the questions waiting for an answer.
-//
-// It is the same list the page draws, read directly rather than over HTTP:
-// when the engine is in this process there is nothing to be gained by going
-// out and coming back. What reads it is the desktop shell, deciding whether a
-// question needs a window of its own.
-func (s *Server) Prompts() []PromptView { return s.prompts.pending() }
-
-// AnswerPrompt delivers an answer that was collected somewhere other than the
-// page -- the sign-on window, which reads a cookie out of a site the page
-// itself can never see.
-func (s *Server) AnswerPrompt(id, value string) error { return s.prompts.answer(id, value) }
-
 // Handler returns the routed handler.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-
-	sub, err := fs.Sub(assets, "assets")
-	if err != nil {
-		panic("ui: embedded assets are missing: " + err.Error())
-	}
-	files := http.FileServerFS(sub)
-
-	// The page itself is not behind the token: it carries no data and asks
-	// for the token from the address bar before it fetches anything.
-	mux.Handle("GET /", files)
 
 	mux.HandleFunc("GET /api/state", s.auth(s.getState))
 	mux.HandleFunc("GET /api/events", s.auth(s.streamEvents))
@@ -126,7 +100,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/gateway/logout", s.auth(s.postGatewayLogout))
 	mux.HandleFunc("PUT /api/gateway/password", s.auth(s.putGatewayPassword))
 	mux.HandleFunc("PUT /api/settings", s.auth(s.putSettings))
-	mux.HandleFunc("GET /api/service", s.auth(s.getService))
 	mux.HandleFunc("GET /api/interfaces", s.auth(s.getInterfaces))
 	mux.HandleFunc("POST /api/bundle", s.auth(s.postBundle))
 	mux.HandleFunc("POST /api/connect", s.auth(s.postConnect))
@@ -142,14 +115,11 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// auth accepts the token from a header or, for the page's own first request,
-// a query parameter.
+// auth asks for the token in a header. Not in the address as well: that is
+// for something a browser opens, and nothing here is.
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if got == "" {
-			got = r.URL.Query().Get("token")
-		}
 		if subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) != 1 {
 			writeErr(w, http.StatusUnauthorized, "invalid or missing token")
 			return
@@ -196,7 +166,7 @@ type PromptView struct {
 	// FinalURL and CookieName describe a sign-on that ends in a cookie
 	// rather than in an address somebody can read off a browser. When
 	// CookieName is set the answer is a value only the browser holds, so the
-	// page has to be shown in a view this application can read it out of --
+	// site has to be shown in a view the application can read it out of --
 	// see the sign-on window in the desktop client.
 	FinalURL   string `json:"final_url,omitempty"`
 	CookieName string `json:"cookie_name,omitempty"`
@@ -205,7 +175,7 @@ type PromptView struct {
 	// interface cannot show; it tells the person where to point a viewer.
 	VNCPort int `json:"vnc_port,omitempty"`
 	// ExpiresAt is omitted when the gateway named no deadline. Sent as a zero
-	// time it is a real date in the year 1, which the page reads as a
+	// time it is a real date in the year 1, which reads as a
 	// challenge that expired two thousand years ago and says so.
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
 }
@@ -276,7 +246,7 @@ func (s *Server) state() State {
 }
 
 // allRules are the explicit rules, then the derived ones. Never nil, which
-// would reach the page as null.
+// would reach the window as null.
 func allRules(cfg *client.Config, tunnels []client.TunnelState) []client.Rule {
 	return append(append([]client.Rule{}, cfg.Rules...), client.AutoRules(cfg, tunnels)...)
 }
@@ -851,8 +821,8 @@ func Serve(ctx context.Context, addr string, h http.Handler, log *slog.Logger) (
 	return ln.Addr().String(), nil
 }
 
-// WriteLink records the full interface link so a tray application can find
-// it. The file is written 0600: whoever can read it can drive the interface.
+// WriteLink records the interface's address and token, as one link, so the
+// desktop application can find it. The file is written 0600: whoever can read it can drive the interface.
 func WriteLink(path, addr, token, owner string) error {
 	dir := filepath.Dir(path)
 	_, dirExisted := os.Stat(dir)

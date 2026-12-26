@@ -189,7 +189,7 @@ func do(t *testing.T, srv *httptest.Server, method, path, token, body string) *h
 	return resp
 }
 
-func TestEverythingButThePageNeedsTheToken(t *testing.T) {
+func TestEverythingNeedsTheToken(t *testing.T) {
 	// Loopback is not enough on its own: any other process on the machine
 	// could otherwise reroute this machine's traffic just by connecting.
 	_, _, _, srv := testServer(t)
@@ -206,10 +206,22 @@ func TestEverythingButThePageNeedsTheToken(t *testing.T) {
 		}
 	}
 
-	// The page carries no data and asks for the token before fetching, so it
-	// is served unauthenticated.
-	if resp := do(t, srv, http.MethodGet, "/", "", ""); resp.StatusCode != http.StatusOK {
-		t.Errorf("GET / returned %d, want 200", resp.StatusCode)
+	// In the address it would end up in a browser's history, and nothing
+	// that uses this interface needs it there.
+	if resp := do(t, srv, http.MethodGet, "/api/state?token=tok", "", ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a token in the address returned %d, want 401", resp.StatusCode)
+	}
+}
+
+// The window is the application's own; there is nothing here for a browser.
+func TestThereIsNoPage(t *testing.T) {
+	_, _, _, srv := testServer(t)
+	for _, path := range []string{"/", "/index.html", "/?token=tok"} {
+		resp := do(t, srv, http.MethodGet, path, "tok", "")
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s returned %d, want 404", path, resp.StatusCode)
+		}
 	}
 }
 
@@ -516,23 +528,6 @@ func TestTokenIsStableAcrossRestarts(t *testing.T) {
 	}
 }
 
-func TestPageIsSelfContained(t *testing.T) {
-	// The interface is most needed when the tunnels are down, which is when
-	// there is no network to fetch anything from.
-	_, _, _, srv := testServer(t)
-	resp := do(t, srv, http.MethodGet, "/", "", "")
-	defer resp.Body.Close()
-	buf := make([]byte, 1<<20)
-	n, _ := resp.Body.Read(buf)
-	page := string(buf[:n])
-
-	for _, forbidden := range []string{"https://fonts.", "cdn.", "unpkg", "jsdelivr", "@import url("} {
-		if strings.Contains(page, forbidden) {
-			t.Errorf("the page reaches out to %q", forbidden)
-		}
-	}
-}
-
 type rejected struct{}
 
 func (rejected) Error() string { return "rules reference unknown tunnels: nope" }
@@ -540,7 +535,7 @@ func (rejected) Error() string { return "rules reference unknown tunnels: nope" 
 var errRejected = rejected{}
 
 func TestLinkFileRoundTrip(t *testing.T) {
-	// The tray reads this to find a client whose own state directory it
+	// The application reads this to find a client whose own state directory it
 	// cannot open.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "nested", "link")
@@ -579,7 +574,7 @@ func TestReadLinkRejectsAnEmptyFile(t *testing.T) {
 func TestSavingSettingsKeepsTUNFieldsItDidNotName(t *testing.T) {
 	// The settings page used to send {enabled, auto_route} and have that
 	// replace the whole TUN block, so the stack and MTU went back to their
-	// defaults on every save and could never be changed from the page.
+	// defaults on every save and could never be changed from the window.
 	_, ctl, _, srv := testServer(t)
 
 	resp := do(t, srv, http.MethodPut, "/api/settings", "tok",

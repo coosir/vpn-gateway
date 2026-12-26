@@ -15,7 +15,7 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
 )
 
-// settingsPane is the web interface's client settings: how traffic is
+// settingsPane is the client's settings: how traffic is
 // captured, TUN's advanced settings, the proxy port, what happens when a
 // tunnel is down, DNS and the rules tunnels hand down, saved together, with
 // the background service above them.
@@ -183,7 +183,7 @@ func settingsPane(cx *core.Scope, k *ctl) []core.Node {
 	}
 }
 
-// serviceCard is the web interface's service field on the settings pane.
+// serviceCard is the background service's card on the settings pane.
 func serviceCard(cx *core.Scope, k *ctl) core.Node {
 	t := k.t
 	svc := func() serviceInfo { return k.state.Get().Service }

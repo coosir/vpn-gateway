@@ -334,6 +334,13 @@ func (t *TerminalPrompter) Ask(ctx context.Context, tunnel string, ch contract.C
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case r := <-done:
+		if errors.Is(r.err, io.EOF) && r.line == "" {
+			// Nobody is there to type: the client runs as a service, or the
+			// terminal was closed. Asking again every second would only fill
+			// the log; the question can still be answered on the server.
+			fmt.Fprintf(t.Out, "\n  nobody can answer here; answer it on the server's admin page\n")
+			return "", ErrPromptDeferred
+		}
 		if r.err != nil && r.line == "" {
 			return "", fmt.Errorf("read the answer: %w", r.err)
 		}

@@ -60,7 +60,7 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 			}
 			return s
 		},
-		Children: []core.Node{core.Icon{SVG: webIcon("check"), StyleFunc: func() core.Style {
+		Children: []core.Node{core.Icon{SVG: materialIcon("check"), StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(22), Height: core.Pt(22), Color: pillColor(pal(cx), phase())}
 		}}},
 	}
@@ -133,9 +133,9 @@ func heroCard(cx *core.Scope, k *ctl, phase func() client.Phase, toggling *core.
 			core.Icon{
 				SVGFunc: func() *core.SVG {
 					if !stops() && !mustSignIn(k.st()) && (phase() == client.PhaseConnecting || phase() == client.PhaseFailed) {
-						return webIcon("spin")
+						return materialIcon("spin")
 					}
-					return webIcon("power")
+					return materialIcon("power")
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: masterInk(pal(cx))}

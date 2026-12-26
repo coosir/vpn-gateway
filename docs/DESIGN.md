@@ -212,15 +212,11 @@ client inside itself and writes it out at install time.
 **Neither side hands over to a port that is not answering.** A job launchd or
 the service manager reports as running has started a process, which is some
 way short of that process having opened its interface, and a window pointed
-there lands on an error page. So both directions wait for an answer: an
-install is not finished until the service's own interface replies, and the
-application publishes a link of its own beside the configuration so the
-service can send the page back when it is about to stop. That last part is
-not politeness. A service cannot install over its own executable or remove
-itself while serving the page that asked it to -- the script doing it is
-killed halfway through -- so the work goes to the process that outlives it,
-and the person watching sees one continuous operation instead of a window
-that has nowhere to be.
+there has nothing to show. So the application waits for an answer: an
+install is not finished until the service's own interface replies. And a
+service cannot install over its own executable or remove itself -- the script
+doing it is killed halfway through -- so that work is the application's, which
+outlives it, and the person watching sees one continuous operation.
 
 Phase 4: interactive login. A gateway that wants an SMS code, a TOTP token, a
 captcha or a single sign-on address raises a contract challenge; the server
@@ -268,18 +264,15 @@ can land after one, so a fragment must also stand unchanged for a moment
 before it is treated as a question. A real prompt is followed by silence; half
 a log line is not.
 
-Phase 5: the interface. The client serves it on loopback behind a token.
+Phase 5: the interface. The client serves an HTTP API on loopback behind a
+token, and the desktop application draws the window.
 
-It is a web page rather than a native window for a reason that is not
-convenience: a native window cannot be checked here, and shipping an
-interface nobody has looked at is the same mistake as shipping a privileged
-helper nobody has run. This one was opened in a browser, screenshotted, and
-driven through every path it offers.
-
-The page is a single file with no build step and no external request. It is
-most needed when the tunnels are down, which is exactly when there is no
-network to fetch a webfont from, so every typeface is one the machine already
-has and the whole thing is embedded in the binary.
+It began as a web page the client served, which the application showed in a web
+view. The window has been native since, and the page was a second interface
+with nobody using it that every change had to be made in twice, so build 0101
+removed it. The API stayed: it is how a window without privileges drives a
+service that has them. A machine without the application needs neither. Its
+client connects as it starts and asks on the terminal.
 
 Editing rules cannot be done in place the way a tunnel going down can: rules
 are compiled into the routing engine, so applying them rebuilds it and
@@ -319,9 +312,9 @@ later trade the browser's cookie for a session. openconnect is started with
 it carries the handle tying the browser's sign-on to this exchange and
 anything reassembled here is a session the gateway has never heard of.
 
-**And the client had to grow a window, because a page could not do it.** Every
-other challenge is something a person reads and types, so the interface
-collects it and sends it on. A cookie on somebody else's origin is not
+**And the client had to grow a web view for it.** Every other
+challenge is something a person reads and types, so the interface collects it
+and sends it on. A cookie on somebody else's origin is not
 readable from a page served on loopback, and no browser on the machine will
 hand one over. The desktop client opens a webview it controls, watches for the
 cookie by name, and sends the page to a one-shot loopback address carrying the

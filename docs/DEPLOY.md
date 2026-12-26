@@ -401,7 +401,8 @@ the rules can be proven before anything touches the routing table:
 bundle: /etc/vpn-gateway/client.json
 tun: {enabled: false}
 proxy: {enabled: true, listen: 127.0.0.1:1080}
-ui: {enabled: true, listen: 127.0.0.1:8645}
+ui: {enabled: false}
+auth: {username: alice, password: ...}
 dns: {default: local}
 on_failure: direct
 auto_routes: true
@@ -409,11 +410,11 @@ auto_domains: true
 rules: []
 ```
 
-Sign in on the interface's gateway page. For a machine without one, add
-`auth: {username: ..., password: ...}`: the first connection trades it for a
-token, kept in `gateway-session.json` beside the configuration, and removes it
-from the file. With a server from before build 0098 it stays, because that
-server forgets its sessions when it restarts.
+`auth` is for this command-line client; the desktop application has a login of
+its own. The first connection trades it for a token, kept in
+`gateway-session.json` beside the configuration, and removes it from the file.
+With a server from before build 0098 it stays, because that server forgets its
+sessions when it restarts.
 
 `dns.default: local` uses the system resolver, which always works. A public
 resolver over HTTPS keeps names outside every tunnel off the local network,
@@ -426,11 +427,12 @@ vpn-gateway -config /etc/vpn-gateway/client.yaml check
 vpn-gateway -config /etc/vpn-gateway/client.yaml run
 ```
 
-It prints a link with a token. Open it: the tunnel should be listed and up.
-The interface is in Chinese by default; the top bar switches to English.
+It connects as it starts: the log says `connected`, and how many tunnels are
+up. When a gateway wants a code it asks on that terminal. Run as a service it
+has no terminal, and those questions are answered on the server's admin page.
 
-For a tray icon and a native window instead of a browser tab, build the
-desktop shell on the client machine and point it at that link:
+For a tray icon and a window, build the desktop application on the client
+machine:
 
 ```sh
 make desktop      # the binary
@@ -766,8 +768,8 @@ sign-on page, you sign in there, and the tunnel connects by itself the moment
 you are through -- there is nothing to type back. It has to be that client and
 not a browser: the gateway finishes by leaving a cookie on its own website,
 and a page served from loopback cannot read one belonging to another origin.
-The browser interface shows the link and a box to paste that cookie into, which
-works but means opening developer tools.
+The command-line client shows the link and takes the cookie's value typed in,
+which works but means opening the browser's developer tools.
 
 The sign-on happens in the browser on **your** machine while the tunnel is
 built from the **server**. That is normally fine -- the gateway ties the two

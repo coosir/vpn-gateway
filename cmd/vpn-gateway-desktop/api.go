@@ -25,10 +25,9 @@ import (
 //
 // The service owns the network: it runs the client, brings up the TUN
 // interface and keeps the configuration. This application owns the window
-// and drives the service through the same endpoints a browser would, with
-// the token the service published beside the configuration.
+// and drives the service over loopback HTTP, with the token the service
+// published beside the configuration.
 type api struct {
-	link  string
 	base  string
 	token string
 	// http is for requests that answer at once. Some do not: connecting
@@ -51,16 +50,11 @@ func newAPI(link string) (*api, error) {
 		return nil, fmt.Errorf("the service published a link with no token: %s", link)
 	}
 	return &api{
-		link:  link,
 		base:  u.Scheme + "://" + u.Host,
 		token: token,
 		http:  &http.Client{},
 	}, nil
 }
-
-// Link is the link the service published, which also opens its interface in
-// a browser.
-func (a *api) Link() string { return a.link }
 
 // do sends one request. in, when not nil, is sent as JSON; out, when not nil,
 // receives the JSON answer. An answer outside 2xx is returned as the error

@@ -147,9 +147,12 @@ type DNSConfig struct {
 	Strategy string `yaml:"strategy,omitempty" json:"strategy,omitempty"`
 }
 
-// UIConfig controls the local interface.
+// UIConfig controls the local interface, which the desktop application drives
+// the client through.
 type UIConfig struct {
-	// Enabled serves the interface while the client is running.
+	// Enabled serves the interface while the client is running. The client
+	// then connects when the application says so. Without it there is nobody
+	// to say so, and it connects as it starts.
 	Enabled bool `yaml:"enabled" json:"enabled"`
 	// Listen must be a loopback address. Anything reachable from the network
 	// would let a stranger reroute this machine's traffic.
@@ -157,11 +160,9 @@ type UIConfig struct {
 	// StateDir holds the interface token, so the link stays the same between
 	// restarts.
 	StateDir string `yaml:"state_dir,omitempty" json:"state_dir,omitempty"`
-	// Open launches a browser at the interface when the client starts.
-	Open bool `yaml:"open,omitempty" json:"open,omitempty"`
 
 	// LinkFile is where the client writes the full interface link, including
-	// the token, so the tray application can find it without anyone copying
+	// the token, so the desktop application can find it without anyone copying
 	// it by hand.
 	//
 	// The client usually runs elevated and keeps its state directory to

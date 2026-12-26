@@ -157,15 +157,15 @@ func appearanceOf(theme string) core.Appearance {
 	return core.AppearanceSystem
 }
 
-// webIcon is one of the web interface's Material icons, filled in the color
+// materialIcon is one of the console's Material icons, filled in the color
 // of the text around it.
-func webIcon(name string) *core.SVG {
+func materialIcon(name string) *core.SVG {
 	iconMu.Lock()
 	defer iconMu.Unlock()
 	if s, ok := iconCache[name]; ok {
 		return s
 	}
-	d := webIconPaths[name]
+	d := materialPaths[name]
 	s, err := core.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="` +
 		strings.ReplaceAll(d, `"`, "") + `"/></svg>`))
 	if err != nil {

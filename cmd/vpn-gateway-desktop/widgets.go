@@ -61,7 +61,7 @@ func row(gap core.Points, children ...core.Node) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap}, Children: children}
 }
 
-// wrapRow is a row that wraps, as the web interface's toolbars do.
+// wrapRow is a row that wraps, for toolbars.
 func wrapRow(gap core.Points, children ...core.Node) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap, Wrap: core.Wrap}, Children: children}
 }
@@ -73,9 +73,9 @@ func column(gap core.Points, children ...core.Node) core.Node {
 // spacer takes the room a row has left.
 func spacer() core.Node { return core.View{Style: core.Style{FlexGrow: 1}} }
 
-// icon is a web icon at a size, in a color from the palette.
+// icon is a Material icon at a size, in a color from the palette.
 func icon(cx *core.Scope, name string, size core.Points, color func(palette) core.Color) core.Node {
-	return core.Icon{SVG: webIcon(name), StyleFunc: func() core.Style {
+	return core.Icon{SVG: materialIcon(name), StyleFunc: func() core.Style {
 		return core.Style{Width: core.Pt(size), Height: core.Pt(size), Color: color(pal(cx)), FlexShrink: core.Shrink(0)}
 	}}
 }

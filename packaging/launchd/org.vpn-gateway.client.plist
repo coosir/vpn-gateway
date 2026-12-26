@@ -15,8 +15,8 @@
   application bundle and an Apple developer identity, so it is not done here.
 
   Set ui.link_file and ui.link_owner in the configuration if a desktop session
-  should be able to open the interface this serves: the link carries the token,
-  and a file root writes belongs to root.
+  should be able to drive this client with the desktop application: that file
+  carries the token, and a file root writes belongs to root.
 -->
 <plist version="1.0">
 <dict>

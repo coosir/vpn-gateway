@@ -12,15 +12,16 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/client"
 )
 
-// openStream subscribes the way the page does and returns each state it is
+// openStream subscribes the way the window does and returns each state it is
 // sent.
 func openStream(t *testing.T, base string) (<-chan State, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events?token=tok", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/events", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("Authorization", "Bearer tok")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		cancel()
@@ -68,7 +69,7 @@ func awaitPhase(t *testing.T, states <-chan State, want client.Phase, within tim
 				return
 			}
 		case <-deadline:
-			t.Fatalf("the page was never told the session was %q", want)
+			t.Fatalf("the window was never told the session was %q", want)
 		}
 	}
 }
@@ -132,12 +133,12 @@ func TestSettingsChangedElsewhereReachThePage(t *testing.T) {
 				return
 			}
 		case <-deadline:
-			t.Fatal("a settings change made elsewhere never reached the page")
+			t.Fatal("a settings change made elsewhere never reached the window")
 		}
 	}
 }
 
-// A stream that has nothing to say says nothing: the page is not asked to
+// A stream that has nothing to say says nothing: the window is not asked to
 // re-render once a second for no reason.
 func TestAStreamWithNothingToSayIsQuiet(t *testing.T) {
 	_, _, _, srv := testServer(t)

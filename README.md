@@ -45,10 +45,10 @@ Phases 0 to 2 are complete and verified end to end. What works today:
 - interactive login: a gateway asking for an SMS code, a TOTP token, a
   captcha or a single sign-on address raises a challenge that reaches the
   client and is answered there
-- a local interface in Chinese and English: live tunnel state, routing
-  rules, derived ones included, with toggles, container logs, and login prompts
-- a tray and native window around it for macOS (with background launchd
-  helper service for TUN mode), Windows, and Linux
+- a tray and native window in Chinese and English for macOS (with background
+  launchd helper service for TUN mode), Windows, and Linux: live tunnel state,
+  routing rules, derived ones included, with toggles, container logs, and login
+  prompts
 
 Not built yet: privilege separation on the client (it currently needs
 elevation itself, see below). The iNode image is built from H3C's own
@@ -57,26 +57,8 @@ so far only been run against a stand-in gateway.
 
 ## The interface
 
-Set `ui.enabled` and the client prints a link when it starts:
-
-```
-$ sudo vpn-gateway -config client.yaml run
-interface: http://127.0.0.1:8645/?token=…
-```
-
-It shows which tunnels are up and what each one claims, switches
-routing rules on and off without a restart, reads container logs from the
-server, and asks for verification codes when a gateway wants one.
-
-It listens on loopback and needs the token. Loopback alone is not enough:
-this interface can reroute traffic and answer authentication prompts, so any
-other process on the machine must not be able to drive it just by connecting.
-
-It is in Chinese by default, with English a click away in the top bar. Text
-that comes from a VPN gateway is passed through untouched: restating a
-gateway's own message in another language would be guessing at what it said.
-
-### Tray and window
+The interface is the desktop application: a native window and a tray icon.
+There is no web page.
 
 ```sh
 make desktop      # the binary
@@ -91,9 +73,9 @@ tunnel, and reading its log, are for administrators. Rules are switched on and
 off there and written in `client.yaml`.
 
 It is built on [nsgo](https://github.com/nsgo-dev/nsgo) and drawn with native
-controls, not a web page. nsgo loads the platform's libraries at run time, so
-it builds without CGO or anything installed, and `make windows` cross-compiles
-from anywhere. It needs Go 1.27.5 or later. The one web view left is the
+controls. nsgo loads the platform's libraries at run time, so it builds
+without CGO or anything installed, and `make windows` cross-compiles from
+anywhere. It needs Go 1.27.5 or later. The one web view left is the
 single sign-on window, which has to read the cookie the identity provider
 sets (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux).
 
@@ -102,6 +84,15 @@ The first time it opens, the application asks to install that service, with
 one administrator prompt; from then on the service starts with the computer
 and the application is only its window and tray. Quitting the application
 leaves the connection exactly as it was.
+
+The two talk over HTTP on loopback, and the service answers only to a token it
+leaves beside the configuration. Loopback alone is not enough: this can reroute
+traffic and answer authentication prompts, so any other process on the machine
+must not be able to drive it just by connecting.
+
+It is in Chinese by default, with English a click away in the top bar. Text
+that comes from a VPN gateway is passed through untouched: restating a
+gateway's own message in another language would be guessing at what it said.
 
 The tray shows which tunnels are up and goes to a broken ring the moment one
 is not. On macOS it lives in the menu bar and takes no Dock slot; closing the
@@ -112,14 +103,9 @@ opened by whoever is sitting at the machine and has to be able to write what
 it is told without being elevated first.
 
 `vpn-gateway run` is still there for a machine that should connect without
-anyone logging in, and reads the same configuration.
-
-Pass `-url` when the client runs elevated and keeps its token somewhere your
-desktop session cannot read.
-
-The page is one file with no build step and reaches out to nothing. That is
-deliberate: it is most needed when the tunnels are down, which is exactly when
-there is no network to fetch a stylesheet or a font from.
+anyone logging in, and reads the same configuration. Leave `ui.enabled` off
+there: it connects as it starts, and asks login prompts on the terminal. With
+`ui.enabled` on it waits for the desktop application to say connect.
 
 ## Which image for which VPN
 

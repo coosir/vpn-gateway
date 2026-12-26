@@ -82,9 +82,6 @@ type connState struct {
 	// State is the service's state as of the last update. It is only
 	// meaningful while Reachable.
 	State ui.State
-	// Link is the service's interface, token included: what a browser
-	// would open.
-	Link string
 	// Busy is what is being done to the service right now.
 	Busy action
 	// Err is why the last thing done to the service failed.
@@ -242,7 +239,6 @@ func (c *conn) follow(ctx context.Context, a *api) {
 		c.update(func(s *connState) {
 			s.Reachable = true
 			s.State = st
-			s.Link = a.Link()
 		})
 	})
 	if ctx.Err() == nil {

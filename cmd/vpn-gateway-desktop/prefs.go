@@ -82,7 +82,7 @@ func (u *uiPrefs) toggleLang(cx *core.Scope) {
 	u.save()
 }
 
-// cycleTheme goes auto → light → dark, as the web interface's button did.
+// cycleTheme goes auto → light → dark.
 func (u *uiPrefs) cycleTheme(cx *core.Scope) {
 	next := map[string]string{themeAuto: themeLight, themeLight: themeDark, themeDark: themeAuto}[u.theme.GetUntracked()]
 	u.theme.Set(next)

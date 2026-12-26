@@ -10,9 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"os/signal"
-	"runtime"
 	"syscall"
 	"text/tabwriter"
 
@@ -21,23 +19,6 @@ import (
 	"github.com/vpn-gateway/vpn-gateway/internal/client/ui"
 	"github.com/vpn-gateway/vpn-gateway/internal/version"
 )
-
-// openBrowser opens the interface. Failing to is not worth stopping for: the
-// link has already been printed.
-func openBrowser(link string, log *slog.Logger) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", link)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", link)
-	default:
-		cmd = exec.Command("xdg-open", link)
-	}
-	if err := cmd.Start(); err != nil {
-		log.Warn("could not open a browser; use the printed link", "error", err)
-	}
-}
 
 const usage = `vpn-gateway routes traffic to several VPNs at once through an
 enterprise gateway.
@@ -53,8 +34,8 @@ Commands:
   auth     answer interactive login prompts as tunnels raise them
   version  print the client version and exit
 
-Set ui.enabled to serve a local interface while the client runs: tunnel
-state, the rule editor, container logs and login prompts.
+run connects at once and asks login prompts on the terminal. With ui.enabled
+set it serves the desktop application instead, and connects when told to there.
 
 Bringing up a TUN interface needs elevated privileges. Set proxy.enabled to
 use a local SOCKS5 and HTTP port instead, which does not.
@@ -157,20 +138,18 @@ func run(ctx context.Context, configPath, logLevel, command string) error {
 			if err != nil {
 				return err
 			}
-			link := fmt.Sprintf("http://%s/?token=%s", addr, token)
-			fmt.Printf("interface: %s\n", link)
 			linkPath := cfg.UI.LinkFile
 			if linkPath == "" {
-				linkPath = ui.ServiceLinkPath(configPath)
+				linkPath = client.ServiceLinkPath(configPath)
 			}
 			if err := ui.WriteLink(linkPath, addr, token, cfg.UI.LinkOwner); err != nil {
 				log.Warn("could not record the interface link", "path", linkPath, "error", err)
 			} else {
 				log.Info("recorded the interface link", "path", linkPath)
 			}
-			if cfg.UI.Open {
-				openBrowser(link, log)
-			}
+			// Said on the terminal whatever the log level: a client waiting to
+			// be told looks the same as one that is stuck.
+			fmt.Printf("waiting for the desktop application on %s; set ui.enabled to false to connect without it\n", addr)
 			prompter = srv.Prompter()
 		}
 		go client.FollowChallenges(ctx, session.CurrentAPI, prompter)

@@ -200,7 +200,7 @@ func rail(cx *core.Scope, k *ctl) core.Node {
 	item := func(id, iconName, textKey string, count func() int) core.Node {
 		current := func() bool { return k.pane.Get() == id }
 		children := []core.Node{
-			core.Icon{SVG: webIcon(iconName), StyleFunc: func() core.Style {
+			core.Icon{SVG: materialIcon(iconName), StyleFunc: func() core.Style {
 				p := pal(cx)
 				s := core.Style{Width: core.Pt(16), Height: core.Pt(16), Color: p.dim}
 				if current() {

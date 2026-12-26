@@ -37,25 +37,26 @@ proxy:
   enabled: false
   listen: 127.0.0.1:1080
 
-# A local interface: tunnel state, routing rules, container logs and login
-# prompts. The client prints a link with a token when it starts.
+# What the desktop application drives this client through. With it on, the
+# client waits for the application to say connect. Leave it off on a machine
+# without the application: the client then connects as it starts, and asks
+# login prompts on the terminal.
 ui:
-  enabled: true
+  enabled: false
   # Loopback only. Anything reachable from the network would let a stranger
   # reroute this machine's traffic.
   listen: 127.0.0.1:8645
-  # Where the interface token is kept, so the link survives a restart. It is
+  # Where the interface token is kept, so it survives a restart. It is
   # machine state written by the background service, so leaving it out picks
   # the place this platform keeps such things: /var/lib/vpn-gateway on Linux,
   # /Library/Application Support/vpn-gateway on macOS, and %ProgramData%\vpn-gateway
   # on Windows. The line below is the Linux one, since that is what a server
   # running this from a terminal wants.
   state_dir: /var/lib/vpn-gateway
-  # Open a browser at it on start.
-  open: false
   # An elevated client keeps its state directory to itself, which a desktop
-  # session cannot read. These two hand the link over: the path to write it
-  # to, and the user it belongs to afterwards. Whoever can read this file can
+  # session cannot read. These two hand the interface's address
+  # and token over: the file to write them to, and the user it belongs to
+  # afterwards. Whoever can read this file can
   # drive the interface, so name the person, not a shared directory.
   #
   # link_file:  /Users/someone/Library/Application Support/vpn-gateway/service-link
